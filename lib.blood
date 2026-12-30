@@ -1,0 +1,72 @@
+namespace chicken_invaders_3d
+
+@export("game_build_meshes")
+pub fn export_build_meshes(mut verts_out: [f32], mut table_out: [u32]) -> u32 {
+    build_all_meshes(mut verts_out, mut table_out)
+}
+
+@export("game_init")
+pub fn export_init(mut state: [f32]) -> u32 {
+    game_init(mut state)
+    1u32
+}
+
+@export("game_set_high_score")
+pub fn export_set_high_score(mut state: [f32], hi: f32) -> u32 {
+    game_set_high_score(mut state, hi)
+    1u32
+}
+
+@export("game_start")
+pub fn export_start(mut state: [f32]) -> u32 {
+    game_start(mut state)
+    1u32
+}
+
+@export("game_toggle_pause")
+pub fn export_toggle_pause(mut state: [f32]) -> u32 {
+    game_toggle_pause(mut state)
+    1u32
+}
+
+@export("game_set_options")
+pub fn export_set_options(mut state: [f32], quality: u32, autofire: u32) -> u32 {
+    game_set_options(mut state, quality, autofire)
+    1u32
+}
+
+@export("game_step")
+pub fn export_step(
+    mut state: [f32],
+    dt: f32,
+    input_mask: u32,
+    mouse_x: f32,
+    mouse_z: f32,
+    mut inst_out: [f32],
+    mut hud_out: [f32],
+    mut sfx_out: [u32],
+    mut pop_out: [f32],
+) -> u32 {
+    game_step(mut state, dt, input_mask, mouse_x, mouse_z, mut inst_out, mut hud_out, mut sfx_out, mut pop_out)
+}
+
+@export("game_root")
+pub fn root(flag: u32) -> u32 {
+    if flag == 0x4348_4943 {
+        let v: [f32; 1] = [0.0]
+        let t: [u32; 1] = [0u32]
+        let s: [f32; 1] = [0.0]
+        let i: [f32; 1] = [0.0]
+        let h: [f32; 1] = [0.0]
+        let x: [u32; 1] = [0u32]
+        let p: [f32; 1] = [0.0]
+        let _ = export_build_meshes(mut v, mut t)
+        let _ = export_init(mut s)
+        let _ = export_set_high_score(mut s, 0.0)
+        let _ = export_start(mut s)
+        let _ = export_toggle_pause(mut s)
+        let _ = export_set_options(mut s, 0u32, 0u32)
+        let _ = export_step(mut s, 0.016, 0u32, 0.0, 0.0, mut i, mut h, mut x, mut p)
+    }
+    0x4348_4943
+}

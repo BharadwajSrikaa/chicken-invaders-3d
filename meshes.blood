@@ -1,0 +1,495 @@
+namespace chicken_invaders_3d
+
+// Mesh IDs shared between Blood and WebGL2
+pub const MESH_SHIP_HULL: u64 = 0u64
+pub const MESH_SHIP_CANOPY: u64 = 1u64
+pub const MESH_THRUSTER: u64 = 2u64
+pub const MESH_CHICKEN_BODY: u64 = 3u64
+pub const MESH_CHICKEN_HEAD: u64 = 4u64
+pub const MESH_CHICKEN_WING: u64 = 5u64
+pub const MESH_CHICKEN_HELMET: u64 = 6u64
+pub const MESH_BOSS_BODY: u64 = 7u64
+pub const MESH_EGG: u64 = 8u64
+pub const MESH_BOLT: u64 = 9u64
+pub const MESH_DRUMSTICK: u64 = 10u64
+pub const MESH_POWER_BOX: u64 = 11u64
+pub const MESH_ASTEROID: u64 = 12u64
+pub const MESH_FEATHER: u64 = 13u64
+pub const MESH_PARTICLE: u64 = 14u64
+pub const MESH_RING: u64 = 15u64
+pub const MESH_STAR: u64 = 16u64
+pub const MESH_SHIELD: u64 = 17u64
+pub const MESH_MAGNET: u64 = 18u64
+pub const MESH_COUNT: u64 = 19u64
+
+// Vertex stride: 10 floats: x, y, z, nx, ny, nz, r, g, b, emissive
+pub const VERTEX_FLOATS: u64 = 10u64
+
+priv fn push_vert(mut verts: Vec<f32>, p: Vec3, n: Vec3, r: f32, g: f32, b: f32, em: f32) {
+    verts.push(p.x)
+    verts.push(p.y)
+    verts.push(p.z)
+    verts.push(n.x)
+    verts.push(n.y)
+    verts.push(n.z)
+    verts.push(r)
+    verts.push(g)
+    verts.push(b)
+    verts.push(em)
+}
+
+priv fn push_tri(mut verts: Vec<f32>, a: Vec3, b: Vec3, c: Vec3, cr: f32, cg: f32, cb: f32, em: f32) {
+    let n = Vec3.cross(Vec3.sub(b, a), Vec3.sub(c, a)).normalize()
+    push_vert(mut verts, a, n, cr, cg, cb, em)
+    push_vert(mut verts, b, n, cr, cg, cb, em)
+    push_vert(mut verts, c, n, cr, cg, cb, em)
+}
+
+priv fn push_tri_smooth(
+    mut verts: Vec<f32>,
+    a: Vec3, na: Vec3,
+    b: Vec3, nb: Vec3,
+    c: Vec3, nc: Vec3,
+    cr: f32, cg: f32, cb: f32, em: f32,
+) {
+    push_vert(mut verts, a, na, cr, cg, cb, em)
+    push_vert(mut verts, b, nb, cr, cg, cb, em)
+    push_vert(mut verts, c, nc, cr, cg, cb, em)
+}
+
+priv fn push_quad(mut verts: Vec<f32>, a: Vec3, b: Vec3, c: Vec3, d: Vec3, cr: f32, cg: f32, cb: f32, em: f32) {
+    push_tri(mut verts, a, b, c, cr, cg, cb, em)
+    push_tri(mut verts, a, c, d, cr, cg, cb, em)
+}
+
+priv fn push_box(
+    mut verts: Vec<f32>,
+    cx: f32, cy: f32, cz: f32,
+    hx: f32, hy: f32, hz: f32,
+    cr: f32, cg: f32, cb: f32, em: f32,
+) {
+    let p000 = Vec3.new(cx - hx, cy - hy, cz - hz)
+    let p100 = Vec3.new(cx + hx, cy - hy, cz - hz)
+    let p110 = Vec3.new(cx + hx, cy + hy, cz - hz)
+    let p010 = Vec3.new(cx - hx, cy + hy, cz - hz)
+    let p001 = Vec3.new(cx - hx, cy - hy, cz + hz)
+    let p101 = Vec3.new(cx + hx, cy - hy, cz + hz)
+    let p111 = Vec3.new(cx + hx, cy + hy, cz + hz)
+    let p011 = Vec3.new(cx - hx, cy + hy, cz + hz)
+
+    push_quad(mut verts, p001, p101, p111, p011, cr, cg, cb, em) // +Z
+    push_quad(mut verts, p100, p000, p010, p110, cr, cg, cb, em) // -Z
+    push_quad(mut verts, p011, p111, p110, p010, cr, cg, cb, em) // +Y
+    push_quad(mut verts, p000, p100, p101, p001, cr, cg, cb, em) // -Y
+    push_quad(mut verts, p101, p100, p110, p111, cr, cg, cb, em) // +X
+    push_quad(mut verts, p000, p001, p011, p010, cr, cg, cb, em) // -X
+}
+
+/// Pushes an ellipsoid centered at `(cx, cy, cz)` with radii `(rx, ry, rz)`.
+priv fn push_ellipsoid(
+    mut verts: Vec<f32>,
+    cx: f32, cy: f32, cz: f32,
+    rx: f32, ry: f32, rz: f32,
+    stacks: u64, slices: u64,
+    cr: f32, cg: f32, cb: f32, em: f32,
+    taper_top: f32,
+) {
+    let pi = std.f32.PI
+    let tau = std.f32.TAU
+    for i in 0u64..stacks {
+        let v0 = i.to_f32() / stacks.to_f32()
+        let v1 = (i + 1u64).to_f32() / stacks.to_f32()
+        let phi0 = (v0 - 0.5) * pi
+        let phi1 = (v1 - 0.5) * pi
+        let (sp0, cp0) = std.f32.sin_cos(phi0)
+        let (sp1, cp1) = std.f32.sin_cos(phi1)
+        let tap0 = 1.0 - taper_top * std.f32.max(0.0, sp0)
+        let tap1 = 1.0 - taper_top * std.f32.max(0.0, sp1)
+
+        for j in 0u64..slices {
+            let u0 = j.to_f32() / slices.to_f32()
+            let u1 = (j + 1u64).to_f32() / slices.to_f32()
+            let th0 = u0 * tau
+            let th1 = u1 * tau
+            let (st0, ct0) = std.f32.sin_cos(th0)
+            let (st1, ct1) = std.f32.sin_cos(th1)
+
+            let n00 = Vec3.new(cp0 * ct0, sp0, cp0 * st0).normalize()
+            let n10 = Vec3.new(cp0 * ct1, sp0, cp0 * st1).normalize()
+            let n11 = Vec3.new(cp1 * ct1, sp1, cp1 * st1).normalize()
+            let n01 = Vec3.new(cp1 * ct0, sp1, cp1 * st0).normalize()
+
+            let p00 = Vec3.new(cx + rx * tap0 * cp0 * ct0, cy + ry * sp0, cz + rz * tap0 * cp0 * st0)
+            let p10 = Vec3.new(cx + rx * tap0 * cp0 * ct1, cy + ry * sp0, cz + rz * tap0 * cp0 * st1)
+            let p11 = Vec3.new(cx + rx * tap1 * cp1 * ct1, cy + ry * sp1, cz + rz * tap1 * cp1 * st1)
+            let p01 = Vec3.new(cx + rx * tap1 * cp1 * ct0, cy + ry * sp1, cz + rz * tap1 * cp1 * st0)
+
+            if i > 0u64 {
+                push_tri_smooth(mut verts, p00, n00, p10, n10, p11, n11, cr, cg, cb, em)
+            }
+            if i + 1u64 < stacks {
+                push_tri_smooth(mut verts, p00, n00, p11, n11, p01, n01, cr, cg, cb, em)
+            }
+        }
+    }
+}
+
+/// Cone along +Y or -Z depending on orientation; here axis along Z from `z0` to `z1`.
+priv fn push_cone_z(
+    mut verts: Vec<f32>,
+    cx: f32, cy: f32, z_base: f32, z_tip: f32,
+    rx: f32, ry: f32, segs: u64,
+    cr: f32, cg: f32, cb: f32, em: f32,
+) {
+    let tip = Vec3.new(cx, cy, z_tip)
+    let base_c = Vec3.new(cx, cy, z_base)
+    let tau = std.f32.TAU
+    for i in 0u64..segs {
+        let a0 = (i.to_f32() / segs.to_f32()) * tau
+        let a1 = ((i + 1u64).to_f32() / segs.to_f32()) * tau
+        let p0 = Vec3.new(cx + rx * std.f32.cos(a0), cy + ry * std.f32.sin(a0), z_base)
+        let p1 = Vec3.new(cx + rx * std.f32.cos(a1), cy + ry * std.f32.sin(a1), z_base)
+        if z_tip < z_base {
+            push_tri(mut verts, p0, p1, tip, cr, cg, cb, em)
+            push_tri(mut verts, p1, p0, base_c, cr * 0.75, cg * 0.75, cb * 0.75, em)
+        } else {
+            push_tri(mut verts, p1, p0, tip, cr, cg, cb, em)
+            push_tri(mut verts, p0, p1, base_c, cr * 0.75, cg * 0.75, cb * 0.75, em)
+        }
+    }
+}
+
+/// Builds the sleek player starfighter hull facing -Z.
+priv fn build_ship_hull(mut verts: Vec<f32>) {
+    // Nose & main fuselage (sleek faceted wedge)
+    let nose = Vec3.new(0.0, 0.02, -1.35)
+    let mid_top = Vec3.new(0.0, 0.28, -0.15)
+    let mid_bot = Vec3.new(0.0, -0.18, -0.15)
+    let mid_l = Vec3.new(-0.34, 0.0, -0.10)
+    let mid_r = Vec3.new(0.34, 0.0, -0.10)
+
+    // Front hull facets (metallic silver-blue)
+    push_tri(mut verts, nose, mid_r, mid_top, 0.85, 0.90, 0.97, 0.0)
+    push_tri(mut verts, nose, mid_top, mid_l, 0.82, 0.88, 0.95, 0.0)
+    push_tri(mut verts, nose, mid_bot, mid_r, 0.45, 0.52, 0.65, 0.0)
+    push_tri(mut verts, nose, mid_l, mid_bot, 0.45, 0.52, 0.65, 0.0)
+
+    let rear_top = Vec3.new(0.0, 0.26, 0.78)
+    let rear_bot = Vec3.new(0.0, -0.16, 0.78)
+    let rear_l = Vec3.new(-0.36, 0.02, 0.78)
+    let rear_r = Vec3.new(0.36, 0.02, 0.78)
+
+    push_quad(mut verts, mid_top, mid_r, rear_r, rear_top, 0.74, 0.82, 0.92, 0.0)
+    push_quad(mut verts, mid_l, mid_top, rear_top, rear_l, 0.74, 0.82, 0.92, 0.0)
+    push_quad(mut verts, mid_r, mid_bot, rear_bot, rear_r, 0.42, 0.48, 0.60, 0.0)
+    push_quad(mut verts, mid_bot, mid_l, rear_l, rear_bot, 0.42, 0.48, 0.60, 0.0)
+    push_quad(mut verts, rear_l, rear_top, rear_r, rear_bot, 0.22, 0.26, 0.35, 0.0)
+
+    // Swept delta wings (left & right) with crimson accent stripes
+    for side in 0u64..2u64 {
+        let s: f32 = if side == 0u64 { 1.0 } else { -1.0 }
+        let root_f = Vec3.new(s * 0.28, 0.03, -0.25)
+        let root_b = Vec3.new(s * 0.32, 0.03, 0.72)
+        let root_bot_f = Vec3.new(s * 0.28, -0.06, -0.20)
+        let root_bot_b = Vec3.new(s * 0.32, -0.06, 0.72)
+        let tip_f = Vec3.new(s * 1.18, -0.05, 0.42)
+        let tip_b = Vec3.new(s * 1.08, -0.05, 0.82)
+
+        if side == 0u64 {
+            push_quad(mut verts, root_f, tip_f, tip_b, root_b, 0.88, 0.22, 0.18, 0.05)
+            push_quad(mut verts, root_bot_b, tip_b, tip_f, root_bot_f, 0.45, 0.14, 0.16, 0.0)
+            push_tri(mut verts, root_f, root_bot_f, tip_f, 0.95, 0.45, 0.22, 0.1)
+            push_tri(mut verts, root_b, tip_b, root_bot_b, 0.32, 0.16, 0.20, 0.0)
+        } else {
+            push_quad(mut verts, root_b, tip_b, tip_f, root_f, 0.88, 0.22, 0.18, 0.05)
+            push_quad(mut verts, root_bot_f, tip_f, tip_b, root_bot_b, 0.45, 0.14, 0.16, 0.0)
+            push_tri(mut verts, tip_f, root_bot_f, root_f, 0.95, 0.45, 0.22, 0.1)
+            push_tri(mut verts, root_bot_b, tip_b, root_b, 0.32, 0.16, 0.20, 0.0)
+        }
+
+        // Angled twin tail fins
+        let fin_f = Vec3.new(s * 0.28, 0.10, 0.26)
+        let fin_b = Vec3.new(s * 0.32, 0.10, 0.78)
+        let fin_t = Vec3.new(s * 0.48, 0.48, 0.86)
+        let fin_ft = Vec3.new(s * 0.42, 0.40, 0.56)
+        if side == 0u64 {
+            push_quad(mut verts, fin_f, fin_ft, fin_t, fin_b, 0.92, 0.28, 0.20, 0.05)
+            push_quad(mut verts, fin_b, fin_t, fin_ft, fin_f, 0.65, 0.18, 0.15, 0.0)
+        } else {
+            push_quad(mut verts, fin_b, fin_t, fin_ft, fin_f, 0.92, 0.28, 0.20, 0.05)
+            push_quad(mut verts, fin_f, fin_ft, fin_t, fin_b, 0.65, 0.18, 0.15, 0.0)
+        }
+
+        // Wingtip laser cannon barrels
+        push_box(mut verts, s * 1.12, -0.02, 0.38, 0.055, 0.055, 0.36, 0.75, 0.82, 0.90, 0.0)
+        // Rear engine nacelles
+        push_box(mut verts, s * 0.26, 0.02, 0.74, 0.13, 0.12, 0.22, 0.30, 0.35, 0.45, 0.0)
+    }
+}
+
+priv fn build_ship_canopy(mut verts: Vec<f32>) {
+    push_ellipsoid(mut verts, 0.0, 0.20, -0.18, 0.19, 0.17, 0.46, 6u64, 10u64, 0.18, 0.82, 1.0, 0.55, 0.0)
+    // Glow strip on nose
+    push_box(mut verts, 0.0, 0.10, -0.78, 0.05, 0.03, 0.22, 0.25, 0.92, 1.0, 0.95)
+}
+
+priv fn build_thruster(mut verts: Vec<f32>) {
+    push_cone_z(mut verts, 0.0, 0.0, 0.0, 1.0, 0.14, 0.14, 8u64, 0.30, 0.85, 1.0, 1.6)
+}
+
+priv fn build_chicken_body(mut verts: Vec<f32>) {
+    // Plump rounded body
+    push_ellipsoid(mut verts, 0.0, 0.0, 0.0, 0.62, 0.58, 0.68, 8u64, 12u64, 0.96, 0.95, 0.91, 0.0, 0.0)
+    // Tail feathers fanned at back (-Z or +Z: chickens face +Z toward the camera/player!)
+    for i in 0u64..3u64 {
+        let ang = (i.to_f32() - 1.0) * 0.35
+        let tx = std.f32.sin(ang) * 0.22
+        let tz = -0.62 - std.f32.cos(ang) * 0.12
+        push_cone_z(mut verts, tx, 0.22 + (1.0 - std.f32.abs(i.to_f32() - 1.0)) * 0.12, -0.45, tz - 0.38, 0.14, 0.18, 6u64, 0.92, 0.90, 0.85, 0.0)
+    }
+    // Little orange feet tucked under
+    push_box(mut verts, -0.24, -0.56, 0.12, 0.11, 0.06, 0.18, 0.98, 0.62, 0.12, 0.0)
+    push_box(mut verts, 0.24, -0.56, 0.12, 0.11, 0.06, 0.18, 0.98, 0.62, 0.12, 0.0)
+}
+
+priv fn build_chicken_head(mut verts: Vec<f32>) {
+    // Head sphere
+    push_ellipsoid(mut verts, 0.0, 0.58, 0.32, 0.34, 0.33, 0.34, 7u64, 10u64, 0.98, 0.96, 0.92, 0.0, 0.0)
+    // 3-lobed red comb on top
+    push_ellipsoid(mut verts, 0.0, 0.95, 0.36, 0.08, 0.14, 0.12, 4u64, 6u64, 0.95, 0.12, 0.14, 0.08, 0.0)
+    push_ellipsoid(mut verts, 0.0, 0.93, 0.22, 0.07, 0.12, 0.10, 4u64, 6u64, 0.95, 0.12, 0.14, 0.08, 0.0)
+    push_ellipsoid(mut verts, 0.0, 0.88, 0.10, 0.06, 0.10, 0.09, 4u64, 6u64, 0.92, 0.10, 0.12, 0.08, 0.0)
+    // Red wattle under beak
+    push_ellipsoid(mut verts, -0.05, 0.34, 0.56, 0.06, 0.10, 0.06, 4u64, 6u64, 0.94, 0.12, 0.16, 0.05, 0.0)
+    push_ellipsoid(mut verts, 0.05, 0.34, 0.56, 0.06, 0.10, 0.06, 4u64, 6u64, 0.94, 0.12, 0.16, 0.05, 0.0)
+    // Golden orange beak pointing +Z (toward player)
+    push_cone_z(mut verts, 0.0, 0.52, 0.56, 0.94, 0.13, 0.10, 6u64, 1.0, 0.68, 0.08, 0.05)
+    // Expressive eyes (white + dark pupil)
+    push_ellipsoid(mut verts, -0.17, 0.66, 0.57, 0.08, 0.09, 0.06, 4u64, 6u64, 1.0, 1.0, 1.0, 0.1, 0.0)
+    push_ellipsoid(mut verts, 0.17, 0.66, 0.57, 0.08, 0.09, 0.06, 4u64, 6u64, 1.0, 1.0, 1.0, 0.1, 0.0)
+    push_ellipsoid(mut verts, -0.17, 0.66, 0.62, 0.045, 0.05, 0.03, 4u64, 6u64, 0.06, 0.07, 0.10, 0.0, 0.0)
+    push_ellipsoid(mut verts, 0.17, 0.66, 0.62, 0.045, 0.05, 0.03, 4u64, 6u64, 0.06, 0.07, 0.10, 0.0, 0.0)
+}
+
+/// Wing pivoted at origin `(0, 0, 0)` extending toward `+X` (negative X scale mirrors for left wing).
+priv fn build_chicken_wing(mut verts: Vec<f32>) {
+    let p0 = Vec3.new(0.0, 0.06, 0.28)
+    let p1 = Vec3.new(0.0, 0.06, -0.26)
+    let p2 = Vec3.new(0.76, 0.02, -0.34)
+    let p3 = Vec3.new(0.84, 0.02, 0.12)
+    let b0 = Vec3.new(0.0, -0.06, 0.28)
+    let b1 = Vec3.new(0.0, -0.06, -0.26)
+    let b2 = Vec3.new(0.76, -0.04, -0.34)
+    let b3 = Vec3.new(0.84, -0.04, 0.12)
+    push_quad(mut verts, p0, p3, p2, p1, 0.96, 0.94, 0.89, 0.0)
+    push_quad(mut verts, b1, b2, b3, b0, 0.78, 0.76, 0.72, 0.0)
+    push_quad(mut verts, p0, b0, b3, p3, 0.90, 0.88, 0.82, 0.0)
+    push_quad(mut verts, p3, b3, b2, p2, 0.85, 0.83, 0.78, 0.0)
+    push_quad(mut verts, p2, b2, b1, p1, 0.82, 0.80, 0.75, 0.0)
+}
+
+priv fn build_chicken_helmet(mut verts: Vec<f32>) {
+    // Armored dome over head
+    push_ellipsoid(mut verts, 0.0, 0.62, 0.30, 0.39, 0.36, 0.39, 6u64, 10u64, 0.26, 0.38, 0.62, 0.1, 0.0)
+    // Glowing cyan visor strip
+    push_box(mut verts, 0.0, 0.66, 0.62, 0.26, 0.07, 0.10, 0.20, 0.92, 1.0, 1.2)
+}
+
+priv fn build_boss_body(mut verts: Vec<f32>) {
+    // Massive armored chassis + glowing reactor core
+    push_ellipsoid(mut verts, 0.0, 0.0, 0.0, 1.35, 1.10, 1.25, 8u64, 14u64, 0.88, 0.24, 0.22, 0.05, 0.0)
+    // Armored shoulder pods
+    push_box(mut verts, -1.25, 0.25, 0.15, 0.35, 0.32, 0.55, 0.28, 0.32, 0.42, 0.0)
+    push_box(mut verts, 1.25, 0.25, 0.15, 0.35, 0.32, 0.55, 0.28, 0.32, 0.42, 0.0)
+    // Glowing reactor heart
+    push_ellipsoid(mut verts, 0.0, -0.05, 1.08, 0.42, 0.42, 0.26, 6u64, 10u64, 1.0, 0.35, 0.12, 1.4, 0.0)
+    // Crowned head
+    push_ellipsoid(mut verts, 0.0, 1.12, 0.45, 0.62, 0.56, 0.62, 6u64, 10u64, 0.95, 0.88, 0.78, 0.0, 0.0)
+    // Golden crown spikes
+    push_cone_z(mut verts, 0.0, 1.72, 0.35, 0.35, 0.16, 0.35, 6u64, 1.0, 0.82, 0.15, 0.4)
+    push_box(mut verts, 0.0, 1.66, 0.45, 0.38, 0.12, 0.14, 1.0, 0.80, 0.18, 0.35)
+    // Giant fierce beak
+    push_cone_z(mut verts, 0.0, 0.96, 0.92, 1.65, 0.26, 0.20, 6u64, 1.0, 0.64, 0.08, 0.1)
+    // Angry glowing visor eyes
+    push_box(mut verts, -0.26, 1.24, 0.98, 0.16, 0.07, 0.08, 1.0, 0.18, 0.15, 1.4)
+    push_box(mut verts, 0.26, 1.24, 0.98, 0.16, 0.07, 0.08, 1.0, 0.18, 0.15, 1.4)
+}
+
+priv fn build_egg(mut verts: Vec<f32>) {
+    push_ellipsoid(mut verts, 0.0, 0.0, 0.0, 0.27, 0.36, 0.27, 6u64, 10u64, 1.0, 0.32, 0.28, 0.55, 0.30)
+}
+
+priv fn build_bolt(mut verts: Vec<f32>) {
+    push_cone_z(mut verts, 0.0, 0.0, 0.0, -0.70, 0.10, 0.10, 6u64, 1.0, 1.0, 1.0, 1.5)
+    push_cone_z(mut verts, 0.0, 0.0, 0.0, 0.35, 0.10, 0.10, 6u64, 1.0, 1.0, 1.0, 1.5)
+}
+
+priv fn build_drumstick(mut verts: Vec<f32>) {
+    // Roasted golden meat lobe
+    push_ellipsoid(mut verts, 0.0, 0.14, 0.0, 0.28, 0.34, 0.28, 6u64, 8u64, 0.86, 0.45, 0.16, 0.1, 0.22)
+    // White bone handle
+    push_box(mut verts, 0.0, -0.28, 0.0, 0.06, 0.24, 0.06, 0.96, 0.94, 0.88, 0.05)
+    push_ellipsoid(mut verts, -0.05, -0.50, 0.0, 0.07, 0.07, 0.07, 4u64, 6u64, 0.96, 0.94, 0.88, 0.05, 0.0)
+    push_ellipsoid(mut verts, 0.05, -0.50, 0.0, 0.07, 0.07, 0.07, 4u64, 6u64, 0.96, 0.94, 0.88, 0.05, 0.0)
+}
+
+priv fn build_power_box(mut verts: Vec<f32>) {
+    push_box(mut verts, 0.0, 0.0, 0.0, 0.34, 0.34, 0.34, 0.92, 0.94, 0.98, 0.35)
+    // Raised glowing ribbon cross
+    push_box(mut verts, 0.0, 0.0, 0.0, 0.39, 0.11, 0.39, 1.0, 1.0, 0.75, 1.25)
+    push_box(mut verts, 0.0, 0.0, 0.0, 0.11, 0.39, 0.39, 1.0, 1.0, 0.75, 1.25)
+}
+
+priv fn build_asteroid(mut verts: Vec<f32>) {
+    // Craggy multi-faceted space rock
+    let stacks: u64 = 5u64
+    let slices: u64 = 8u64
+    let pi = std.f32.PI
+    let tau = std.f32.TAU
+    for i in 0u64..stacks {
+        let v0 = i.to_f32() / stacks.to_f32()
+        let v1 = (i + 1u64).to_f32() / stacks.to_f32()
+        let phi0 = (v0 - 0.5) * pi
+        let phi1 = (v1 - 0.5) * pi
+        for j in 0u64..slices {
+            let u0 = j.to_f32() / slices.to_f32()
+            let u1 = (j + 1u64).to_f32() / slices.to_f32()
+            let th0 = u0 * tau
+            let th1 = u1 * tau
+
+            let p00 = asteroid_pt(phi0, th0)
+            let p10 = asteroid_pt(phi0, th1)
+            let p11 = asteroid_pt(phi1, th1)
+            let p01 = asteroid_pt(phi1, th0)
+
+            let shade = 0.22 + 0.12 * std.f32.sin(phi0 * 3.0 + th0 * 2.0)
+            if i > 0u64 {
+                push_tri(mut verts, p00, p10, p11, shade * 0.72, shade * 0.76, shade * 0.88, 0.0)
+            }
+            if i + 1u64 < stacks {
+                push_tri(mut verts, p00, p11, p01, shade * 0.62, shade * 0.66, shade * 0.78, 0.0)
+            }
+        }
+    }
+}
+
+priv fn asteroid_pt(phi: f32, th: f32) -> Vec3 {
+    let (sp, cp) = std.f32.sin_cos(phi)
+    let (st, ct) = std.f32.sin_cos(th)
+    let bump = 1.0 + 0.22 * std.f32.sin(phi * 3.0 + th * 2.0) + 0.14 * std.f32.cos(th * 5.0 - phi * 2.0)
+    Vec3.new(bump * cp * ct, bump * 0.86 * sp, bump * cp * st)
+}
+
+priv fn build_feather(mut verts: Vec<f32>) {
+    let a = Vec3.new(0.0, 0.0, -0.35)
+    let b = Vec3.new(0.14, 0.04, 0.0)
+    let c = Vec3.new(0.0, 0.02, 0.35)
+    let d = Vec3.new(-0.14, 0.04, 0.0)
+    push_quad(mut verts, a, b, c, d, 1.0, 1.0, 1.0, 0.15)
+    push_quad(mut verts, d, c, b, a, 0.90, 0.90, 0.92, 0.15)
+}
+
+priv fn build_particle(mut verts: Vec<f32>) {
+    let xp = Vec3.new(0.5, 0.0, 0.0)
+    let xm = Vec3.new(-0.5, 0.0, 0.0)
+    let yp = Vec3.new(0.0, 0.5, 0.0)
+    let ym = Vec3.new(0.0, -0.5, 0.0)
+    let zp = Vec3.new(0.0, 0.0, 0.5)
+    let zm = Vec3.new(0.0, 0.0, -0.5)
+    push_tri(mut verts, yp, zp, xp, 1.0, 1.0, 1.0, 1.6)
+    push_tri(mut verts, yp, xp, zm, 1.0, 1.0, 1.0, 1.6)
+    push_tri(mut verts, yp, zm, xm, 1.0, 1.0, 1.0, 1.6)
+    push_tri(mut verts, yp, xm, zp, 1.0, 1.0, 1.0, 1.6)
+    push_tri(mut verts, ym, xp, zp, 1.0, 1.0, 1.0, 1.6)
+    push_tri(mut verts, ym, zm, xp, 1.0, 1.0, 1.0, 1.6)
+    push_tri(mut verts, ym, xm, zm, 1.0, 1.0, 1.0, 1.6)
+    push_tri(mut verts, ym, zp, xm, 1.0, 1.0, 1.0, 1.6)
+}
+
+priv fn build_ring(mut verts: Vec<f32>) {
+    let segs: u64 = 24u64
+    let r_in: f32 = 0.84
+    let r_out: f32 = 1.0
+    let h: f32 = 0.06
+    let tau = std.f32.TAU
+    for i in 0u64..segs {
+        let a0 = (i.to_f32() / segs.to_f32()) * tau
+        let a1 = ((i + 1u64).to_f32() / segs.to_f32()) * tau
+        let (s0, c0) = std.f32.sin_cos(a0)
+        let (s1, c1) = std.f32.sin_cos(a1)
+        let p0i = Vec3.new(r_in * c0, h, r_in * s0)
+        let p1i = Vec3.new(r_in * c1, h, r_in * s1)
+        let p1o = Vec3.new(r_out * c1, 0.0, r_out * s1)
+        let p0o = Vec3.new(r_out * c0, 0.0, r_out * s0)
+        push_quad(mut verts, p0i, p1i, p1o, p0o, 1.0, 1.0, 1.0, 1.8)
+    }
+}
+
+priv fn build_star(mut verts: Vec<f32>) {
+    push_box(mut verts, 0.0, 0.0, 0.0, 0.08, 0.08, 0.65, 1.0, 1.0, 1.0, 2.0)
+}
+
+priv fn build_shield(mut verts: Vec<f32>) {
+    push_ellipsoid(mut verts, 0.0, 0.0, 0.0, 1.45, 0.85, 1.55, 5u64, 10u64, 0.25, 0.88, 1.0, 1.2, 0.0)
+}
+
+priv fn build_magnet(mut verts: Vec<f32>) {
+    // Bottom U-bridge
+    push_box(mut verts, 0.0, -0.32, 0.0, 0.36, 0.12, 0.14, 0.25, 0.85, 1.0, 0.55)
+    // Left & right vertical arms
+    push_box(mut verts, -0.26, 0.04, 0.0, 0.10, 0.28, 0.14, 0.25, 0.85, 1.0, 0.55)
+    push_box(mut verts, 0.26, 0.04, 0.0, 0.10, 0.28, 0.14, 0.25, 0.85, 1.0, 0.55)
+    // Bright glowing silver-white magnetic tips
+    push_box(mut verts, -0.26, 0.34, 0.0, 0.11, 0.10, 0.15, 0.95, 1.0, 1.0, 1.4)
+    push_box(mut verts, 0.26, 0.34, 0.0, 0.11, 0.10, 0.15, 0.95, 1.0, 1.0, 1.4)
+}
+
+/// Builds all 18 procedural 3D meshes into `verts_out` and writes `[start_vert, vert_count]` pairs into `table_out`.
+/// Returns total float count written to `verts_out`.
+pub fn build_all_meshes(mut verts_out: [f32], mut table_out: [u32]) -> u32 {
+    let verts: Vec<f32> = Vec.with_capacity<f32>(32768u64)
+    let starts: Vec<u32> = []
+    let counts: Vec<u32> = []
+
+    for m in 0u64..MESH_COUNT {
+        let start_v = (verts.len() / VERTEX_FLOATS).to_u32()
+        match m {
+            0u64 => build_ship_hull(mut verts)
+            1u64 => build_ship_canopy(mut verts)
+            2u64 => build_thruster(mut verts)
+            3u64 => build_chicken_body(mut verts)
+            4u64 => build_chicken_head(mut verts)
+            5u64 => build_chicken_wing(mut verts)
+            6u64 => build_chicken_helmet(mut verts)
+            7u64 => build_boss_body(mut verts)
+            8u64 => build_egg(mut verts)
+            9u64 => build_bolt(mut verts)
+            10u64 => build_drumstick(mut verts)
+            11u64 => build_power_box(mut verts)
+            12u64 => build_asteroid(mut verts)
+            13u64 => build_feather(mut verts)
+            14u64 => build_particle(mut verts)
+            15u64 => build_ring(mut verts)
+            16u64 => build_star(mut verts)
+            17u64 => build_shield(mut verts)
+            _ => build_magnet(mut verts)
+        }
+        let end_v = (verts.len() / VERTEX_FLOATS).to_u32()
+        starts.push(start_v)
+        counts.push(end_v - start_v)
+    }
+
+    let n_table = MESH_COUNT * 2u64
+    if table_out.len() >= n_table {
+        for m in 0u64..MESH_COUNT {
+            table_out[m * 2u64] = starts[m]
+            table_out[m * 2u64 + 1u64] = counts[m]
+        }
+    }
+
+    let copy_n = if verts.len() <= verts_out.len() { verts.len() } else { verts_out.len() }
+    for i in 0u64..copy_n {
+        verts_out[i] = verts[i]
+    }
+    copy_n.to_u32()
+}

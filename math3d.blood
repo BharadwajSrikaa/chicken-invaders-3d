@@ -1,0 +1,157 @@
+namespace chicken_invaders_3d
+
+@derive(Copy)
+pub struct Vec3 {
+    pub x: f32
+    pub y: f32
+    pub z: f32
+}
+
+pub fn Vec3.new(x: f32, y: f32, z: f32) -> Vec3 {
+    Vec3 { x, y, z }
+}
+
+pub fn Vec3.add(a: Vec3, b: Vec3) -> Vec3 {
+    Vec3 { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z }
+}
+
+pub fn Vec3.sub(a: Vec3, b: Vec3) -> Vec3 {
+    Vec3 { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z }
+}
+
+pub fn Vec3.scale(a: Vec3, s: f32) -> Vec3 {
+    Vec3 { x: a.x * s, y: a.y * s, z: a.z * s }
+}
+
+pub fn Vec3.dot(a: Vec3, b: Vec3) -> f32 {
+    a.x * b.x + a.y * b.y + a.z * b.z
+}
+
+pub fn Vec3.cross(a: Vec3, b: Vec3) -> Vec3 {
+    Vec3 {
+        x: a.y * b.z - a.z * b.y,
+        y: a.z * b.x - a.x * b.z,
+        z: a.x * b.y - a.y * b.x,
+    }
+}
+
+pub fn Vec3.len_sq(a: Vec3) -> f32 {
+    a.x * a.x + a.y * a.y + a.z * a.z
+}
+
+pub fn Vec3.len(a: Vec3) -> f32 {
+    std.f32.sqrt(a.x * a.x + a.y * a.y + a.z * a.z)
+}
+
+pub fn Vec3.normalize(a: Vec3) -> Vec3 {
+    let l = a.len()
+    if l > 0.00001 {
+        let inv = 1.0 / l
+        Vec3 { x: a.x * inv, y: a.y * inv, z: a.z * inv }
+    } else {
+        Vec3 { x: 0.0, y: 1.0, z: 0.0 }
+    }
+}
+
+/// Column-major 4x4 matrix matching WebGL2 `mat4` layout (`m[col * 4 + row]`).
+@derive(Copy)
+pub struct Mat4 {
+    pub m: [f32; 16]
+}
+
+pub fn Mat4.mul(a: Mat4, b: Mat4) -> Mat4 {
+    let out: [f32; 16] = [0.0; 16]
+    for col in 0u64..4u64 {
+        let c4 = col * 4u64
+        let b0 = b.m[c4]
+        let b1 = b.m[c4 + 1u64]
+        let b2 = b.m[c4 + 2u64]
+        let b3 = b.m[c4 + 3u64]
+        for row in 0u64..4u64 {
+            out[c4 + row] =
+                a.m[row] * b0
+                + a.m[4u64 + row] * b1
+                + a.m[8u64 + row] * b2
+                + a.m[12u64 + row] * b3
+        }
+    }
+    Mat4 { m: out }
+}
+
+/// Builds a column-major TRS matrix with Euler angles (rx, ry, rz) applied as R_y * R_x * R_z.
+pub fn mat4_trs(
+    tx: f32, ty: f32, tz: f32,
+    rx: f32, ry: f32, rz: f32,
+    sx: f32, sy: f32, sz: f32,
+) -> Mat4 {
+    let (sx_r, cx_r) = std.f32.sin_cos(rx)
+    let (sy_r, cy_r) = std.f32.sin_cos(ry)
+    let (sz_r, cz_r) = std.f32.sin_cos(rz)
+
+    // R = Ry * Rx * Rz
+    let r00 = cy_r * cz_r + sy_r * sx_r * sz_r
+    let r10 = cx_r * sz_r
+    let r20 = -sy_r * cz_r + cy_r * sx_r * sz_r
+
+    let r01 = -cy_r * sz_r + sy_r * sx_r * cz_r
+    let r11 = cx_r * cz_r
+    let r21 = sy_r * sz_r + cy_r * sx_r * cz_r
+
+    let r02 = sy_r * cx_r
+    let r12 = -sx_r
+    let r22 = cy_r * cx_r
+
+    Mat4 {
+        m: [
+            r00 * sx, r10 * sx, r20 * sx, 0.0,
+            r01 * sy, r11 * sy, r21 * sy, 0.0,
+            r02 * sz, r12 * sz, r22 * sz, 0.0,
+            tx,       ty,       tz,       1.0,
+        ],
+    }
+}
+
+/// Writes a Mat4 + material metadata (24 floats total) into `out` at `slot * 24`.
+pub fn write_instance(
+    mut out: [f32],
+    slot: u64,
+    mat: Mat4,
+    r: f32, g: f32, b: f32, a: f32,
+    mesh_id: u32,
+    flash: f32,
+    emissive: f32,
+) {
+    let base = slot * 24u64
+    if base + 24u64 > out.len() { return }
+    for i in 0u64..16u64 {
+        out[base + i] = mat.m[i]
+    }
+    out[base + 16u64] = r
+    out[base + 17u64] = g
+    out[base + 18u64] = b
+    out[base + 19u64] = a
+    out[base + 20u64] = mesh_id.to_f32()
+    out[base + 21u64] = flash
+    out[base + 22u64] = emissive
+    out[base + 23u64] = 0.0
+}
+
+@overflow(wrap)
+pub fn rng_next_u32(seed: u32) -> u32 {
+    let x = if seed == 0u32 { 0x6d2b_79f5u32 } else { seed }
+    x = x ^ (x << 13u32)
+    x = x ^ (x >> 17u32)
+    x = x ^ (x << 5u32)
+    x
+}
+
+pub fn rng_float01(seed: u32) -> (f32, u32) {
+    let n = rng_next_u32(seed)
+    let v = (n & 0x00ff_ffffu32).to_f32() / 16777216.0
+    (v, n)
+}
+
+pub fn rng_range(seed: u32, lo: f32, hi: f32) -> (f32, u32) {
+    let (u, n) = rng_float01(seed)
+    (lo + (hi - lo) * u, n)
+}

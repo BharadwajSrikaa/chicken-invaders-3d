@@ -1,0 +1,1610 @@
+namespace chicken_invaders_3d
+
+// State buffer layout (`state: [f32]`, minimum length 12288 floats)
+pub const STATE_LEN: u64 = 12288u64
+pub const INST_MAX: u64 = 1536u64
+pub const INST_FLOATS: u64 = 24u64
+pub const HUD_LEN: u64 = 32u64
+pub const SFX_LEN: u64 = 64u64
+pub const POP_MAX: u64 = 24u64
+pub const POP_OUT_FLOATS: u64 = 6u64
+pub const POP_OUT_LEN: u64 = 144u64
+
+// Game modes
+pub const MODE_TITLE: f32 = 0.0
+pub const MODE_PLAYING: f32 = 1.0
+pub const MODE_PAUSED: f32 = 2.0
+pub const MODE_BANNER: f32 = 3.0
+pub const MODE_GAMEOVER: f32 = 4.0
+
+// Input bitflags
+pub const IN_LEFT: u32 = 1u32
+pub const IN_RIGHT: u32 = 2u32
+pub const IN_UP: u32 = 4u32
+pub const IN_DOWN: u32 = 8u32
+pub const IN_FIRE: u32 = 16u32
+pub const IN_NOVA: u32 = 32u32
+pub const IN_MOUSE: u32 = 64u32
+
+// SFX event IDs
+pub const SFX_ION: u32 = 1u32
+pub const SFX_PLASMA: u32 = 2u32
+pub const SFX_NEUTRON: u32 = 3u32
+pub const SFX_LASER: u32 = 4u32
+pub const SFX_HIT: u32 = 5u32
+pub const SFX_CHICKEN_DIE: u32 = 6u32
+pub const SFX_BOSS_HIT: u32 = 7u32
+pub const SFX_BOSS_DIE: u32 = 8u32
+pub const SFX_EGG_BREAK: u32 = 9u32
+pub const SFX_POWERUP: u32 = 10u32
+pub const SFX_DRUMSTICK: u32 = 11u32
+pub const SFX_NOVA: u32 = 12u32
+pub const SFX_PLAYER_HIT: u32 = 13u32
+pub const SFX_WAVE_CLEAR: u32 = 14u32
+pub const SFX_OVERHEAT: u32 = 15u32
+pub const SFX_GRAZE: u32 = 16u32
+pub const SFX_BOSS_RAGE: u32 = 17u32
+
+// Popup text IDs
+pub const POP_BOK: f32 = 1.0
+pub const POP_CLUCKED: f32 = 2.0
+pub const POP_CRISPY: f32 = 3.0
+pub const POP_CLOSE_CALL: f32 = 4.0
+pub const POP_OVERCOOKED: f32 = 5.0
+pub const POP_MAGNET: f32 = 6.0
+pub const POP_MEGA_EGG: f32 = 7.0
+pub const POP_RAGE: f32 = 8.0
+pub const POP_ROASTED: f32 = 9.0
+pub const POP_NOVA: f32 = 10.0
+pub const POP_POWERUP: f32 = 11.0
+pub const POP_SHIELD: f32 = 12.0
+pub const POP_DRUMSTICK: f32 = 13.0
+pub const POP_HEAL: f32 = 14.0
+
+const MAX_HEALTH: f32 = 5.0
+
+// Header indices (0..63)
+const H_MODE: u64 = 0u64
+const H_TIME: u64 = 1u64
+const H_WAVE: u64 = 2u64
+const H_SCORE: u64 = 3u64
+const H_HIGH_SCORE: u64 = 4u64
+const H_LIVES: u64 = 5u64
+const H_NOVAS: u64 = 6u64
+const H_WEAPON: u64 = 7u64
+const H_WLEVEL: u64 = 8u64
+const H_HEAT: u64 = 9u64
+const H_OVERHEAT_LOCK: u64 = 10u64
+const H_FIRE_CD: u64 = 11u64
+const H_INVULN: u64 = 12u64
+const H_PX: u64 = 13u64
+const H_PY: u64 = 14u64
+const H_PZ: u64 = 15u64
+const H_PVX: u64 = 16u64
+const H_PVZ: u64 = 17u64
+const H_PROLL: u64 = 18u64
+const H_PPITCH: u64 = 19u64
+const H_SHAKE: u64 = 20u64
+const H_LX: u64 = 21u64
+const H_LY: u64 = 22u64
+const H_LZ: u64 = 23u64
+const H_LR: u64 = 24u64
+const H_LG: u64 = 25u64
+const H_LB: u64 = 26u64
+const H_LINT: u64 = 27u64
+const H_COMBO: u64 = 28u64
+const H_COMBO_T: u64 = 29u64
+const H_BANNER_T: u64 = 30u64
+const H_BOSS_ACTIVE: u64 = 31u64
+const H_BOSS_HP: u64 = 32u64
+const H_BOSS_MAX: u64 = 33u64
+const H_RNG: u64 = 34u64
+const H_WAVE_T: u64 = 35u64
+const H_QUALITY: u64 = 36u64
+const H_AUTOFIRE: u64 = 37u64
+const H_MUZZLE: u64 = 38u64
+const H_NOVA_T: u64 = 39u64
+const H_NOVA_X: u64 = 40u64
+const H_NOVA_Z: u64 = 41u64
+const H_KILLS: u64 = 42u64
+const H_SHIELD_T: u64 = 43u64
+const H_PREV_NOVA_IN: u64 = 44u64
+const H_BOSS_PHASE: u64 = 45u64
+const H_PAUSE_PREV: u64 = 46u64
+const H_MAGNET_T: u64 = 47u64
+const H_BOSS_RAGE: u64 = 48u64
+const H_SLOWMO_T: u64 = 49u64
+const H_BONUS_T: u64 = 50u64
+const H_BONUS_SPAWN_T: u64 = 51u64
+const H_LEVEL_DAMAGED: u64 = 52u64
+
+// Entity pool offsets & strides (strictly non-overlapping inside 12288)
+const STAR_BASE: u64 = 64u64
+const STAR_COUNT: u64 = 100u64
+const STAR_STRIDE: u64 = 6u64
+
+const ENEMY_BASE: u64 = 700u64
+const ENEMY_COUNT: u64 = 80u64
+const ENEMY_STRIDE: u64 = 16u64
+// active, kind(0=scout,1=armored,2=cyber,3=asteroid,4=boss), x, y, z, bx, bz, vx, vz, hp, max_hp, phase, flash, dive_st, dive_t, shot_cd
+
+const BOLT_BASE: u64 = 2000u64
+const BOLT_COUNT: u64 = 160u64
+const BOLT_STRIDE: u64 = 10u64
+
+const ESHOT_BASE: u64 = 3600u64
+const ESHOT_COUNT: u64 = 160u64
+const ESHOT_STRIDE: u64 = 12u64
+// active, kind(0=egg,1=plasma,2=mega_egg), x, y, z, vx, vy, vz, spin, life, grazed, split_t
+
+const PICK_BASE: u64 = 5600u64
+const PICK_COUNT: u64 = 64u64
+const PICK_STRIDE: u64 = 10u64
+// active, kind(0=drumstick,1=weapon,2=nova,3=shield,4=magnet), subkind, x, y, z, vz, rot, life, bob
+
+const PART_BASE: u64 = 6300u64
+const PART_COUNT: u64 = 300u64
+const PART_STRIDE: u64 = 16u64
+
+const POP_BASE: u64 = 11200u64
+const POP_STRIDE: u64 = 8u64
+// active, x, y, z, text_id, life, max_life, color_id
+
+// Arena bounds
+const ARENA_X: f32 = 11.2
+const ARENA_Z_MIN: f32 = -6.5
+const ARENA_Z_MAX: f32 = 8.6
+
+priv fn push_sfx(mut sfx: [u32], id: u32) {
+    if sfx.len() < 2u64 { return }
+    let cnt = sfx[0]
+    let next = cnt + 1u32
+    if next.to_u64() < sfx.len() {
+        sfx[next.to_u64()] = id
+        sfx[0] = next
+    }
+}
+
+priv fn next_rand01(mut st: [f32]) -> f32 {
+    let s = std.f32.to_bits(st[H_RNG])
+    let (v, n) = rng_float01(s)
+    st[H_RNG] = std.f32.from_bits(n)
+    v
+}
+
+priv fn next_range(mut st: [f32], lo: f32, hi: f32) -> f32 {
+    lo + (hi - lo) * next_rand01(mut st)
+}
+
+priv fn spawn_popup(mut st: [f32], x: f32, y: f32, z: f32, text_id: f32, color_id: f32, dur: f32) {
+    let oldest_i: u64 = 0u64
+    let oldest_life: f32 = 999.0
+    for i in 0u64..POP_MAX {
+        let p = POP_BASE + i * POP_STRIDE
+        if st[p] < 0.5 {
+            st[p] = 1.0
+            st[p + 1u64] = x
+            st[p + 2u64] = y
+            st[p + 3u64] = z
+            st[p + 4u64] = text_id
+            st[p + 5u64] = dur
+            st[p + 6u64] = dur
+            st[p + 7u64] = color_id
+            return
+        }
+        if st[p + 5u64] < oldest_life {
+            oldest_life = st[p + 5u64]
+            oldest_i = i
+        }
+    }
+    let p = POP_BASE + oldest_i * POP_STRIDE
+    st[p] = 1.0
+    st[p + 1u64] = x
+    st[p + 2u64] = y
+    st[p + 3u64] = z
+    st[p + 4u64] = text_id
+    st[p + 5u64] = dur
+    st[p + 6u64] = dur
+    st[p + 7u64] = color_id
+}
+
+priv fn set_light(mut st: [f32], x: f32, y: f32, z: f32, r: f32, g: f32, b: f32, intensity: f32) {
+    if intensity >= st[H_LINT] {
+        st[H_LX] = x
+        st[H_LY] = y
+        st[H_LZ] = z
+        st[H_LR] = r
+        st[H_LG] = g
+        st[H_LB] = b
+        st[H_LINT] = intensity
+    }
+}
+
+priv fn spawn_particle(
+    mut st: [f32],
+    kind: f32,
+    x: f32, y: f32, z: f32,
+    vx: f32, vy: f32, vz: f32,
+    life: f32,
+    r: f32, g: f32, b: f32,
+    size: f32,
+) {
+    let max_p: u64 = if st[H_QUALITY] > 0.5 { 135u64 } else { PART_COUNT }
+    for i in 0u64..max_p {
+        let p = PART_BASE + i * PART_STRIDE
+        if st[p] < 0.5 {
+            st[p] = 1.0
+            st[p + 1u64] = kind
+            st[p + 2u64] = x
+            st[p + 3u64] = y
+            st[p + 4u64] = z
+            st[p + 5u64] = vx
+            st[p + 6u64] = vy
+            st[p + 7u64] = vz
+            st[p + 8u64] = next_range(mut st, 0.0, 6.28)
+            st[p + 9u64] = next_range(mut st, 0.0, 6.28)
+            st[p + 10u64] = life
+            st[p + 11u64] = life
+            st[p + 12u64] = r
+            st[p + 13u64] = g
+            st[p + 14u64] = b
+            st[p + 15u64] = size
+            return
+        }
+    }
+}
+
+priv fn spawn_burst(mut st: [f32], x: f32, y: f32, z: f32, count: u64, kind: f32, r: f32, g: f32, b: f32, speed: f32, size: f32) {
+    for _ in 0u64..count {
+        let ang = next_range(mut st, 0.0, 6.283)
+        let elev = next_range(mut st, -0.5, 1.1)
+        let sp = next_range(mut st, speed * 0.35, speed)
+        let vx = std.f32.cos(ang) * sp
+        let vy = elev * sp
+        let vz = std.f32.sin(ang) * sp
+        let lf = next_range(mut st, 0.35, 0.85)
+        spawn_particle(mut st, kind, x, y, z, vx, vy, vz, lf, r, g, b, size * next_range(mut st, 0.7, 1.35))
+    }
+}
+
+priv fn spawn_bolt(mut st: [f32], kind: f32, x: f32, y: f32, z: f32, vx: f32, vz: f32, dmg: f32) {
+    for i in 0u64..BOLT_COUNT {
+        let b = BOLT_BASE + i * BOLT_STRIDE
+        if st[b] < 0.5 {
+            st[b] = 1.0
+            st[b + 1u64] = kind
+            st[b + 2u64] = x
+            st[b + 3u64] = y
+            st[b + 4u64] = z
+            st[b + 5u64] = vx
+            st[b + 6u64] = 0.0
+            st[b + 7u64] = vz
+            st[b + 8u64] = dmg
+            st[b + 9u64] = 1.6
+            return
+        }
+    }
+}
+
+priv fn spawn_eshot(mut st: [f32], kind: f32, x: f32, y: f32, z: f32, vx: f32, vy: f32, vz: f32, split_t: f32) {
+    for i in 0u64..ESHOT_COUNT {
+        let e = ESHOT_BASE + i * ESHOT_STRIDE
+        if st[e] < 0.5 {
+            st[e] = 1.0
+            st[e + 1u64] = kind
+            st[e + 2u64] = x
+            st[e + 3u64] = y
+            st[e + 4u64] = z
+            st[e + 5u64] = vx
+            st[e + 6u64] = vy
+            st[e + 7u64] = vz
+            st[e + 8u64] = next_range(mut st, 0.0, 6.28)
+            st[e + 9u64] = 5.5
+            st[e + 10u64] = 0.0
+            st[e + 11u64] = split_t
+            return
+        }
+    }
+}
+
+priv fn spawn_pickup(mut st: [f32], kind: f32, subkind: f32, x: f32, y: f32, z: f32) {
+    for i in 0u64..PICK_COUNT {
+        let pk = PICK_BASE + i * PICK_STRIDE
+        if st[pk] < 0.5 {
+            st[pk] = 1.0
+            st[pk + 1u64] = kind
+            st[pk + 2u64] = subkind
+            st[pk + 3u64] = x
+            st[pk + 4u64] = y
+            st[pk + 5u64] = z
+            st[pk + 6u64] = 5.4 + next_range(mut st, -0.6, 0.9)
+            st[pk + 7u64] = next_range(mut st, 0.0, 6.28)
+            st[pk + 8u64] = 9.5
+            st[pk + 9u64] = next_range(mut st, 0.0, 6.28)
+            return
+        }
+    }
+}
+
+priv fn clear_pools(mut st: [f32]) {
+    for i in 0u64..ENEMY_COUNT { st[ENEMY_BASE + i * ENEMY_STRIDE] = 0.0 }
+    for i in 0u64..BOLT_COUNT { st[BOLT_BASE + i * BOLT_STRIDE] = 0.0 }
+    for i in 0u64..ESHOT_COUNT { st[ESHOT_BASE + i * ESHOT_STRIDE] = 0.0 }
+    for i in 0u64..PICK_COUNT { st[PICK_BASE + i * PICK_STRIDE] = 0.0 }
+    for i in 0u64..PART_COUNT { st[PART_BASE + i * PART_STRIDE] = 0.0 }
+    for i in 0u64..POP_MAX { st[POP_BASE + i * POP_STRIDE] = 0.0 }
+}
+
+priv fn spawn_enemy(
+    mut st: [f32],
+    kind: f32,
+    bx: f32, y: f32, bz: f32,
+    vx: f32, vz: f32,
+    hp: f32,
+    phase: f32,
+    shot_cd: f32,
+) {
+    for i in 0u64..ENEMY_COUNT {
+        let en = ENEMY_BASE + i * ENEMY_STRIDE
+        if st[en] < 0.5 {
+            st[en] = 1.0
+            st[en + 1u64] = kind
+            st[en + 2u64] = bx
+            st[en + 3u64] = y
+            st[en + 4u64] = bz - 16.0
+            st[en + 5u64] = bx
+            st[en + 6u64] = bz
+            st[en + 7u64] = vx
+            st[en + 8u64] = vz
+            st[en + 9u64] = hp
+            st[en + 10u64] = hp
+            st[en + 11u64] = phase
+            st[en + 12u64] = 0.0
+            st[en + 13u64] = 0.0
+            st[en + 14u64] = 0.0
+            st[en + 15u64] = shot_cd
+            return
+        }
+    }
+}
+
+priv fn spawn_wave(mut st: [f32]) {
+    for i in 0u64..ENEMY_COUNT { st[ENEMY_BASE + i * ENEMY_STRIDE] = 0.0 }
+    st[H_WAVE_T] = 0.0
+    st[H_BOSS_ACTIVE] = 0.0
+    st[H_BOSS_HP] = 0.0
+    st[H_BOSS_MAX] = 1.0
+    st[H_BOSS_PHASE] = 0.0
+    st[H_BOSS_RAGE] = 0.0
+    st[H_BONUS_T] = 0.0
+    st[H_BONUS_SPAWN_T] = 0.0
+    st[H_LEVEL_DAMAGED] = 0.0
+
+    let wave_num = st[H_WAVE].to_u32()
+    let loop_tier = (wave_num - 1u32) / 6u32
+    let pattern = (wave_num - 1u32) % 6u32
+    let hp_scale = 1.0 + loop_tier.to_f32() * 0.55
+
+    if pattern == 0u32 {
+        // Wave 1: Classic Chicken Grid (4 rows x 7 cols)
+        for row in 0u64..4u64 {
+            for col in 0u64..7u64 {
+                let bx = (col.to_f32() - 3.0) * 2.85
+                let bz = -18.5 + row.to_f32() * 2.95
+                let kind: f32 = if row == 0u64 && loop_tier > 0u32 { 1.0 } else { 0.0 }
+                let hp: f32 = (if kind > 0.5 { 3.0 } else { 1.4 }) * hp_scale
+                let phase = (row * 7u64 + col).to_f32() * 0.45
+                let cd = next_range(mut st, 1.2, 4.4)
+                spawn_enemy(mut st, kind, bx, 0.8 + (row % 2u64).to_f32() * 0.3, bz, 0.0, 0.0, hp, phase, cd)
+            }
+        }
+    } else if pattern == 1u32 {
+        // Wave 2: Armored V-Phalanx
+        for i in 0u64..26u64 {
+            let fi = i.to_f32()
+            let row = i / 9u64
+            let col = i % 9u64
+            let bx = (col.to_f32() - 4.0) * 2.35
+            let v_off = std.f32.abs(col.to_f32() - 4.0) * 1.15
+            let bz = -19.5 + row.to_f32() * 3.1 + v_off
+            let kind: f32 = if row == 2u64 || col == 4u64 { 1.0 } else { 0.0 }
+            let hp: f32 = (if kind > 0.5 { 3.2 } else { 1.8 }) * hp_scale
+            spawn_enemy(mut st, kind, bx, 0.7, bz, 0.0, 0.0, hp, fi * 0.38, next_range(mut st, 1.0, 3.8))
+        }
+    } else if pattern == 2u32 {
+        // Wave 3: Asteroid Meteor Storm + Cyber Scouts
+        for i in 0u64..22u64 {
+            let bx = next_range(mut st, -11.0, 11.0)
+            let bz = -12.0 - i.to_f32() * 2.4
+            let vx = next_range(mut st, -1.6, 1.6)
+            let vz = next_range(mut st, 4.8, 7.6) + loop_tier.to_f32() * 0.8
+            let hp = 4.0 * hp_scale
+            spawn_enemy(mut st, 3.0, bx, next_range(mut st, -0.3, 0.9), bz, vx, vz, hp, next_range(mut st, 0.0, 6.28), 99.0)
+        }
+        for j in 0u64..10u64 {
+            let bx = (j.to_f32() - 4.5) * 2.1
+            spawn_enemy(mut st, 2.0, bx, 1.1, -17.0 - (j % 2u64).to_f32() * 2.6, 0.0, 0.0, 2.8 * hp_scale, j.to_f32() * 0.6, next_range(mut st, 1.2, 3.2))
+        }
+    } else if pattern == 3u32 {
+        // Wave 4: Cyber Squadron Double Helix
+        for i in 0u64..28u64 {
+            let side: f32 = if i % 2u64 == 0u64 { -1.0 } else { 1.0 }
+            let idx = (i / 2u64).to_f32()
+            let bx = side * (2.2 + (idx % 4u32.to_f32()) * 2.3)
+            let bz = -19.0 + (idx / 4.0) * 2.9
+            let kind: f32 = if i % 3u64 == 0u64 { 2.0 } else { 1.0 }
+            let hp = (if kind > 1.5 { 3.4 } else { 2.8 }) * hp_scale
+            spawn_enemy(mut st, kind, bx, 0.9, bz, 0.0, 0.0, hp, idx * 0.55, next_range(mut st, 0.9, 3.3))
+        }
+    } else if pattern == 4u32 {
+        // Wave 5: 2-PHASE MEGA ROOSTER BOSS!
+        let boss_hp = 135.0 * hp_scale + loop_tier.to_f32() * 75.0
+        st[H_BOSS_ACTIVE] = 1.0
+        st[H_BOSS_HP] = boss_hp
+        st[H_BOSS_MAX] = boss_hp
+        spawn_enemy(mut st, 4.0, 0.0, 1.4, -14.5, 4.4, 0.0, boss_hp, 0.0, 1.4)
+        for k in 0u64..6u64 {
+            let sx = if k < 3u64 { -7.5 + k.to_f32() * 2.0 } else { 3.5 + (k - 3u64).to_f32() * 2.0 }
+            spawn_enemy(mut st, 1.0, sx, 0.9, -18.5, 0.0, 0.0, 2.8 * hp_scale, k.to_f32() * 0.7, next_range(mut st, 1.5, 3.5))
+        }
+    } else {
+        // Wave 6: BONUS DRUMSTICK RAIN! (10 seconds of falling loot + stray asteroids)
+        st[H_BONUS_T] = 10.0
+        st[H_BONUS_SPAWN_T] = 0.1
+    }
+}
+
+pub fn game_init(mut st: [f32]) {
+    if st.len() < STATE_LEN { return }
+    for i in 0u64..STATE_LEN { st[i] = 0.0 }
+    st[H_RNG] = std.f32.from_bits(0x1357_9bdfu32)
+    st[H_MODE] = MODE_TITLE
+    st[H_WAVE] = 1.0
+    st[H_LIVES] = MAX_HEALTH
+    st[H_NOVAS] = 3.0
+    st[H_WEAPON] = 0.0
+    st[H_WLEVEL] = 1.0
+    st[H_PX] = 0.0
+    st[H_PY] = 0.0
+    st[H_PZ] = 5.5
+    st[H_BOSS_MAX] = 1.0
+
+    for i in 0u64..STAR_COUNT {
+        let s = STAR_BASE + i * STAR_STRIDE
+        st[s] = next_range(mut st, -36.0, 36.0)
+        st[s + 1u64] = next_range(mut st, -14.0, 14.0)
+        st[s + 2u64] = next_range(mut st, -55.0, 18.0)
+        st[s + 3u64] = next_range(mut st, 7.0, 26.0)
+        st[s + 4u64] = next_range(mut st, 0.55, 1.75)
+        st[s + 5u64] = next_range(mut st, 0.0, 1.0)
+    }
+
+    spawn_wave(mut st)
+}
+
+pub fn game_set_high_score(mut st: [f32], hi: f32) {
+    if st.len() < STATE_LEN { return }
+    if hi > st[H_HIGH_SCORE] {
+        st[H_HIGH_SCORE] = hi
+    }
+}
+
+pub fn game_start(mut st: [f32]) {
+    if st.len() < STATE_LEN { return }
+    let hi = st[H_HIGH_SCORE]
+    let q = st[H_QUALITY]
+    let af = st[H_AUTOFIRE]
+    clear_pools(mut st)
+    st[H_MODE] = MODE_BANNER
+    st[H_WAVE] = 1.0
+    st[H_SCORE] = 0.0
+    st[H_HIGH_SCORE] = hi
+    st[H_LIVES] = MAX_HEALTH
+    st[H_NOVAS] = 3.0
+    st[H_WEAPON] = 0.0
+    st[H_WLEVEL] = 1.0
+    st[H_HEAT] = 0.0
+    st[H_OVERHEAT_LOCK] = 0.0
+    st[H_FIRE_CD] = 0.0
+    st[H_INVULN] = 2.0
+    st[H_PX] = 0.0
+    st[H_PY] = 0.0
+    st[H_PZ] = 5.5
+    st[H_PVX] = 0.0
+    st[H_PVZ] = 0.0
+    st[H_PROLL] = 0.0
+    st[H_PPITCH] = 0.0
+    st[H_SHAKE] = 0.0
+    st[H_COMBO] = 1.0
+    st[H_COMBO_T] = 0.0
+    st[H_BANNER_T] = 2.0
+    st[H_QUALITY] = q
+    st[H_AUTOFIRE] = af
+    st[H_KILLS] = 0.0
+    st[H_SHIELD_T] = 2.0
+    st[H_MAGNET_T] = 0.0
+    st[H_BOSS_RAGE] = 0.0
+    st[H_SLOWMO_T] = 0.0
+    st[H_BONUS_T] = 0.0
+    st[H_LEVEL_DAMAGED] = 0.0
+    spawn_wave(mut st)
+}
+
+pub fn game_toggle_pause(mut st: [f32]) {
+    if st.len() < STATE_LEN { return }
+    let m = st[H_MODE]
+    if m == MODE_PLAYING || m == MODE_BANNER {
+        st[H_PAUSE_PREV] = m
+        st[H_MODE] = MODE_PAUSED
+    } else if m == MODE_PAUSED {
+        let prev = st[H_PAUSE_PREV]
+        st[H_MODE] = if prev == MODE_BANNER { MODE_BANNER } else { MODE_PLAYING }
+    }
+}
+
+pub fn game_set_options(mut st: [f32], quality: u32, autofire: u32) {
+    if st.len() < STATE_LEN { return }
+    st[H_QUALITY] = if quality != 0u32 { 1.0 } else { 0.0 }
+    st[H_AUTOFIRE] = if autofire != 0u32 { 1.0 } else { 0.0 }
+}
+
+priv fn fire_player_weapon(mut st: [f32], mut sfx: [u32]) {
+    let wtype = st[H_WEAPON].to_u32()
+    let lvl = std.f32.clamp(st[H_WLEVEL], 1.0, 5.0).to_u32()
+    let px = st[H_PX]
+    let py = st[H_PY]
+    let pz = st[H_PZ] - 1.15
+
+    if wtype == 0u32 {
+        let dmg = 1.0 + lvl.to_f32() * 0.16
+        let spd: f32 = -36.0
+        if lvl == 1u32 {
+            spawn_bolt(mut st, 0.0, px, py, pz, 0.0, spd, dmg)
+        } else if lvl == 2u32 {
+            spawn_bolt(mut st, 0.0, px - 0.42, py, pz, 0.0, spd, dmg)
+            spawn_bolt(mut st, 0.0, px + 0.42, py, pz, 0.0, spd, dmg)
+        } else if lvl == 3u32 {
+            spawn_bolt(mut st, 0.0, px, py, pz - 0.25, 0.0, spd, dmg)
+            spawn_bolt(mut st, 0.0, px - 0.52, py, pz + 0.1, -1.6, spd, dmg)
+            spawn_bolt(mut st, 0.0, px + 0.52, py, pz + 0.1, 1.6, spd, dmg)
+        } else if lvl == 4u32 {
+            spawn_bolt(mut st, 0.0, px - 0.28, py, pz - 0.15, 0.0, spd, dmg)
+            spawn_bolt(mut st, 0.0, px + 0.28, py, pz - 0.15, 0.0, spd, dmg)
+            spawn_bolt(mut st, 0.0, px - 0.78, py, pz + 0.15, -3.2, spd, dmg)
+            spawn_bolt(mut st, 0.0, px + 0.78, py, pz + 0.15, 3.2, spd, dmg)
+        } else {
+            spawn_bolt(mut st, 0.0, px, py, pz - 0.3, 0.0, spd * 1.05, dmg * 1.1)
+            spawn_bolt(mut st, 0.0, px - 0.45, py, pz, -1.8, spd, dmg)
+            spawn_bolt(mut st, 0.0, px + 0.45, py, pz, 1.8, spd, dmg)
+            spawn_bolt(mut st, 0.0, px - 0.90, py, pz + 0.2, -5.0, spd, dmg)
+            spawn_bolt(mut st, 0.0, px + 0.90, py, pz + 0.2, 5.0, spd, dmg)
+        }
+        st[H_FIRE_CD] = 0.145
+        st[H_HEAT] += 0.042
+        push_sfx(mut sfx, SFX_ION)
+        set_light(mut st, px, py + 0.6, pz, 0.2, 0.85, 1.0, 1.1)
+    } else if wtype == 1u32 {
+        let count = 2u32 + lvl
+        let dmg = 0.88 + lvl.to_f32() * 0.12
+        let half = (count - 1u32).to_f32() * 0.5
+        for i in 0u64..count.to_u64() {
+            let off = i.to_f32() - half
+            let ang = off * 0.12
+            let vx = std.f32.sin(ang) * 32.0
+            let vz = -std.f32.cos(ang) * 32.0
+            spawn_bolt(mut st, 1.0, px + off * 0.18, py, pz, vx, vz, dmg)
+        }
+        st[H_FIRE_CD] = 0.21
+        st[H_HEAT] += 0.064
+        push_sfx(mut sfx, SFX_PLASMA)
+        set_light(mut st, px, py + 0.6, pz, 0.78, 0.35, 1.0, 1.2)
+    } else if wtype == 2u32 {
+        let dmg = 0.72 + lvl.to_f32() * 0.11
+        let jit = next_range(mut st, -1.5, 1.5)
+        spawn_bolt(mut st, 2.0, px - 0.35, py, pz, jit, -40.0, dmg)
+        if lvl >= 2u32 {
+            spawn_bolt(mut st, 2.0, px + 0.35, py, pz, -jit, -40.0, dmg)
+        }
+        if lvl >= 4u32 {
+            spawn_bolt(mut st, 2.0, px, py, pz - 0.3, 0.0, -43.0, dmg * 1.15)
+        }
+        st[H_FIRE_CD] = if lvl >= 3u32 { 0.075 } else { 0.095 }
+        st[H_HEAT] += 0.028
+        push_sfx(mut sfx, SFX_NEUTRON)
+        set_light(mut st, px, py + 0.6, pz, 1.0, 0.90, 0.25, 1.0)
+    } else {
+        let dmg = 1.65 + lvl.to_f32() * 0.28
+        spawn_bolt(mut st, 3.0, px, py, pz - 0.35, 0.0, -48.0, dmg)
+        if lvl >= 3u32 {
+            spawn_bolt(mut st, 3.0, px - 0.62, py, pz, -1.4, -46.0, dmg * 0.72)
+            spawn_bolt(mut st, 3.0, px + 0.62, py, pz, 1.4, -46.0, dmg * 0.72)
+        }
+        if lvl >= 5u32 {
+            spawn_bolt(mut st, 3.0, px - 1.05, py, pz + 0.2, -3.5, -45.0, dmg * 0.65)
+            spawn_bolt(mut st, 3.0, px + 1.05, py, pz + 0.2, 3.5, -45.0, dmg * 0.65)
+        }
+        st[H_FIRE_CD] = 0.175
+        st[H_HEAT] += 0.056
+        push_sfx(mut sfx, SFX_LASER)
+        set_light(mut st, px, py + 0.6, pz, 0.25, 1.0, 0.55, 1.25)
+    }
+
+    st[H_MUZZLE] = 0.07
+    if st[H_HEAT] >= 1.0 {
+        st[H_HEAT] = 1.0
+        st[H_OVERHEAT_LOCK] = 1.35
+        push_sfx(mut sfx, SFX_OVERHEAT)
+        spawn_popup(mut st, px, 1.2, pz, POP_OVERCOOKED, 2.0, 1.1)
+    }
+}
+
+priv fn trigger_nova(mut st: [f32], mut sfx: [u32]) {
+    if st[H_NOVAS] < 1.0 || st[H_NOVA_T] > 0.05 { return }
+    st[H_NOVAS] -= 1.0
+    st[H_NOVA_T] = 0.85
+    st[H_NOVA_X] = st[H_PX]
+    st[H_NOVA_Z] = st[H_PZ]
+    st[H_SHAKE] = 0.65
+    st[H_HEAT] = 0.0
+    st[H_OVERHEAT_LOCK] = 0.0
+    push_sfx(mut sfx, SFX_NOVA)
+    set_light(mut st, st[H_PX], 2.5, st[H_PZ] - 4.0, 0.35, 0.88, 1.0, 3.0)
+    spawn_popup(mut st, st[H_PX], 1.5, st[H_PZ] - 1.5, POP_NOVA, 1.0, 1.0)
+
+    for i in 0u64..ESHOT_COUNT {
+        let e = ESHOT_BASE + i * ESHOT_STRIDE
+        if st[e] > 0.5 {
+            st[e] = 0.0
+            spawn_burst(mut st, st[e + 2u64], st[e + 3u64], st[e + 4u64], 3u64, 0.0, 0.3, 0.9, 1.0, 6.0, 0.22)
+        }
+    }
+
+    for i in 0u64..ENEMY_COUNT {
+        let en = ENEMY_BASE + i * ENEMY_STRIDE
+        if st[en] > 0.5 {
+            st[en + 9u64] -= 18.0
+            st[en + 12u64] = 0.16
+            if st[en + 1u64] > 3.5 {
+                st[H_BOSS_HP] = std.f32.max(0.0, st[en + 9u64])
+            }
+        }
+    }
+}
+
+priv fn damage_player(mut st: [f32], mut sfx: [u32]) {
+    if st[H_INVULN] > 0.0 || st[H_SHIELD_T] > 0.0 { return }
+    st[H_LIVES] -= 1.0
+    st[H_LEVEL_DAMAGED] = 1.0
+    st[H_WLEVEL] = std.f32.max(1.0, st[H_WLEVEL] - 1.0)
+    st[H_COMBO] = 1.0
+    st[H_COMBO_T] = 0.0
+    st[H_INVULN] = 2.4
+    st[H_SHAKE] = 0.60
+    push_sfx(mut sfx, SFX_PLAYER_HIT)
+    spawn_burst(mut st, st[H_PX], st[H_PY], st[H_PZ], 26u64, 0.0, 1.0, 0.45, 0.15, 11.0, 0.35)
+    set_light(mut st, st[H_PX], 1.5, st[H_PZ], 1.0, 0.35, 0.15, 2.4)
+
+    if st[H_LIVES] <= 0.0 {
+        st[H_LIVES] = 0.0
+        st[H_MODE] = MODE_GAMEOVER
+        if st[H_SCORE] > st[H_HIGH_SCORE] {
+            st[H_HIGH_SCORE] = st[H_SCORE]
+        }
+    }
+}
+
+priv fn add_score(mut st: [f32], pts: f32) {
+    let gained = pts * st[H_COMBO]
+    st[H_SCORE] += gained
+    if st[H_SCORE] > st[H_HIGH_SCORE] {
+        st[H_HIGH_SCORE] = st[H_SCORE]
+    }
+}
+
+priv fn handle_enemy_death(mut st: [f32], en: u64, mut sfx: [u32]) {
+    st[en] = 0.0
+    let kind = st[en + 1u64]
+    let ex = st[en + 2u64]
+    let ey = st[en + 3u64]
+    let ez = st[en + 4u64]
+
+    st[H_KILLS] += 1.0
+    st[H_COMBO_T] = 3.2
+    st[H_COMBO] = std.f32.min(8.0, st[H_COMBO] + 0.25)
+
+    if kind > 3.5 {
+        // Boss defeated -> dramatic slow-motion explosion + drumstick shower!
+        st[H_BOSS_ACTIVE] = 0.0
+        st[H_BOSS_HP] = 0.0
+        st[H_SLOWMO_T] = 0.85
+        add_score(mut st, 2500.0)
+        st[H_SHAKE] = 0.95
+        push_sfx(mut sfx, SFX_BOSS_DIE)
+        set_light(mut st, ex, ey + 1.5, ez, 1.0, 0.65, 0.2, 3.4)
+        spawn_popup(mut st, ex, ey + 1.8, ez, POP_ROASTED, 3.0, 1.6)
+        spawn_burst(mut st, ex, ey, ez, 48u64, 0.0, 1.0, 0.65, 0.2, 16.0, 0.45)
+        spawn_burst(mut st, ex, ey, ez, 28u64, 1.0, 1.0, 0.85, 0.4, 12.0, 1.2)
+        for d in 0u64..6u64 {
+            spawn_pickup(mut st, 0.0, 0.0, ex + (d.to_f32() - 2.5) * 1.4, ey, ez + next_range(mut st, -1.0, 1.0))
+        }
+        spawn_pickup(mut st, 1.0, next_range(mut st, 0.0, 3.99).floor(), ex - 1.2, ey, ez)
+        spawn_pickup(mut st, 4.0, 0.0, ex + 1.2, ey, ez)
+    } else if kind > 2.5 && kind < 3.5 {
+        add_score(mut st, 120.0)
+        push_sfx(mut sfx, SFX_HIT)
+        spawn_burst(mut st, ex, ey, ez, 16u64, 0.0, 0.72, 0.62, 0.52, 10.0, 0.34)
+        set_light(mut st, ex, ey, ez, 1.0, 0.7, 0.4, 1.1)
+        if next_rand01(mut st) < 0.22 {
+            spawn_pickup(mut st, 1.0, next_range(mut st, 0.0, 3.99).floor(), ex, ey, ez)
+        }
+    } else {
+        let base_pts: f32 = if kind > 1.5 { 220.0 } else if kind > 0.5 { 160.0 } else { 100.0 }
+        add_score(mut st, base_pts)
+        push_sfx(mut sfx, SFX_CHICKEN_DIE)
+        let fr: f32 = if kind > 1.5 { 0.35 } else if kind > 0.5 { 0.72 } else { 1.0 }
+        let fg: f32 = if kind > 1.5 { 0.95 } else if kind > 0.5 { 0.85 } else { 0.97 }
+        let fb: f32 = if kind > 1.5 { 0.68 } else if kind > 0.5 { 1.0 } else { 0.92 }
+        spawn_burst(mut st, ex, ey, ez, 11u64, 1.0, fr, fg, fb, 9.5, 0.9)
+        spawn_burst(mut st, ex, ey, ez, 8u64, 0.0, 1.0, 0.72, 0.25, 8.5, 0.26)
+        set_light(mut st, ex, ey, ez, 1.0, 0.65, 0.25, 1.0)
+
+        // Funny arcade popups on ~38% of kills or high combo
+        let pop_r = next_rand01(mut st)
+        if pop_r < 0.38 || st[H_COMBO] >= 4.0 {
+            let pid: f32 = if st[H_COMBO] >= 4.0 {
+                POP_CRISPY
+            } else if pop_r < 0.14 {
+                POP_BOK
+            } else if pop_r < 0.26 {
+                POP_CLUCKED
+            } else {
+                POP_CRISPY
+            }
+            spawn_popup(mut st, ex, ey + 0.9, ez, pid, 3.0, 0.85)
+        }
+
+        let roll = next_rand01(mut st)
+        if roll < 0.33 {
+            spawn_pickup(mut st, 0.0, 0.0, ex, ey, ez) // Drumstick
+        } else if roll < 0.44 {
+            let sub = next_range(mut st, 0.0, 3.99).floor()
+            spawn_pickup(mut st, 1.0, sub, ex, ey, ez) // Weapon box
+        } else if roll < 0.50 {
+            spawn_pickup(mut st, 4.0, 0.0, ex, ey, ez) // Perk Magnet
+        } else if roll < 0.54 {
+            spawn_pickup(mut st, 2.0, 0.0, ex, ey, ez) // Nova
+        } else if roll < 0.58 {
+            spawn_pickup(mut st, 3.0, 0.0, ex, ey, ez) // Shield
+        }
+    }
+}
+
+pub fn game_step(
+    mut st: [f32],
+    dt_raw: f32,
+    input_mask: u32,
+    mouse_x: f32,
+    mouse_z: f32,
+    mut inst_out: [f32],
+    mut hud_out: [f32],
+    mut sfx_out: [u32],
+    mut pop_out: [f32],
+) -> u32 {
+    if st.len() < STATE_LEN { return 0u32 }
+    if sfx_out.len() > 0u64 { sfx_out[0] = 0u32 }
+
+    let dt_real = std.f32.clamp(dt_raw, 0.0005, 0.05)
+    let dt = dt_real
+    if st[H_SLOWMO_T] > 0.0 {
+        st[H_SLOWMO_T] = std.f32.max(0.0, st[H_SLOWMO_T] - dt_real)
+        dt = dt_real * 0.25
+    }
+
+    let mode = st[H_MODE]
+    st[H_TIME] += dt
+
+    st[H_LINT] = std.f32.max(0.0, st[H_LINT] - dt * 5.2)
+    st[H_SHAKE] = std.f32.max(0.0, st[H_SHAKE] - dt_real * 1.9)
+    st[H_MUZZLE] = std.f32.max(0.0, st[H_MUZZLE] - dt)
+    if st[H_NOVA_T] > 0.0 { st[H_NOVA_T] = std.f32.max(0.0, st[H_NOVA_T] - dt) }
+
+    // Update popups
+    if mode != MODE_PAUSED {
+        for i in 0u64..POP_MAX {
+            let p = POP_BASE + i * POP_STRIDE
+            if st[p] > 0.5 {
+                st[p + 2u64] += dt_real * 1.85
+                st[p + 5u64] -= dt_real
+                if st[p + 5u64] <= 0.0 {
+                    st[p] = 0.0
+                }
+            }
+        }
+    }
+
+    let star_mult: f32 = if mode == MODE_PAUSED { 0.0 } else if mode == MODE_BANNER { 2.4 } else { 1.0 }
+    for i in 0u64..STAR_COUNT {
+        let s = STAR_BASE + i * STAR_STRIDE
+        st[s + 2u64] += st[s + 3u64] * dt * star_mult
+        if st[s + 2u64] > 18.0 {
+            st[s + 2u64] = -55.0
+            st[s] = next_range(mut st, -36.0, 36.0)
+            st[s + 1u64] = next_range(mut st, -14.0, 14.0)
+        }
+    }
+
+    if mode == MODE_PLAYING || mode == MODE_BANNER || mode == MODE_TITLE {
+        st[H_WAVE_T] += dt
+        if mode == MODE_BANNER {
+            st[H_BANNER_T] -= dt_real
+            if st[H_BANNER_T] <= 0.0 {
+                st[H_BANNER_T] = 0.0
+                st[H_MODE] = MODE_PLAYING
+            }
+        }
+
+        if mode == MODE_PLAYING || mode == MODE_BANNER {
+            let ax: f32 = (if (input_mask & IN_RIGHT) != 0u32 { 1.0 } else { 0.0 })
+                - (if (input_mask & IN_LEFT) != 0u32 { 1.0 } else { 0.0 })
+            let az: f32 = (if (input_mask & IN_DOWN) != 0u32 { 1.0 } else { 0.0 })
+                - (if (input_mask & IN_UP) != 0u32 { 1.0 } else { 0.0 })
+
+            let target_vx: f32 = if (input_mask & IN_MOUSE) != 0u32 && ax == 0.0 && az == 0.0 {
+                let dx = std.f32.clamp(mouse_x, -ARENA_X, ARENA_X) - st[H_PX]
+                std.f32.clamp(dx * 14.0, -24.0, 24.0)
+            } else {
+                ax * 17.5
+            }
+            let target_vz: f32 = if (input_mask & IN_MOUSE) != 0u32 && ax == 0.0 && az == 0.0 {
+                let dz = std.f32.clamp(mouse_z, ARENA_Z_MIN, ARENA_Z_MAX) - st[H_PZ]
+                std.f32.clamp(dz * 14.0, -20.0, 20.0)
+            } else {
+                az * 14.5
+            }
+
+            let blend = std.f32.min(1.0, dt * 16.0)
+            st[H_PVX] = std.f32.lerp(st[H_PVX], target_vx, blend)
+            st[H_PVZ] = std.f32.lerp(st[H_PVZ], target_vz, blend)
+
+            st[H_PX] = std.f32.clamp(st[H_PX] + st[H_PVX] * dt, -ARENA_X, ARENA_X)
+            st[H_PZ] = std.f32.clamp(st[H_PZ] + st[H_PVZ] * dt, ARENA_Z_MIN, ARENA_Z_MAX)
+            st[H_PROLL] = std.f32.lerp(st[H_PROLL], -st[H_PVX] * 0.036, std.f32.min(1.0, dt * 12.0))
+            st[H_PPITCH] = std.f32.lerp(st[H_PPITCH], -st[H_PVZ] * 0.018, std.f32.min(1.0, dt * 12.0))
+
+            if st[H_INVULN] > 0.0 { st[H_INVULN] = std.f32.max(0.0, st[H_INVULN] - dt) }
+            if st[H_SHIELD_T] > 0.0 { st[H_SHIELD_T] = std.f32.max(0.0, st[H_SHIELD_T] - dt) }
+            if st[H_MAGNET_T] > 0.0 { st[H_MAGNET_T] = std.f32.max(0.0, st[H_MAGNET_T] - dt) }
+            if st[H_COMBO_T] > 0.0 {
+                st[H_COMBO_T] -= dt
+                if st[H_COMBO_T] <= 0.0 {
+                    st[H_COMBO_T] = 0.0
+                    st[H_COMBO] = 1.0
+                }
+            }
+
+            if st[H_OVERHEAT_LOCK] > 0.0 {
+                st[H_OVERHEAT_LOCK] = std.f32.max(0.0, st[H_OVERHEAT_LOCK] - dt)
+                st[H_HEAT] = std.f32.max(0.0, st[H_HEAT] - dt * 0.72)
+            } else {
+                st[H_HEAT] = std.f32.max(0.0, st[H_HEAT] - dt * 0.24)
+            }
+
+            if st[H_FIRE_CD] > 0.0 {
+                st[H_FIRE_CD] = std.f32.max(0.0, st[H_FIRE_CD] - dt)
+            }
+
+            let want_fire = ((input_mask & IN_FIRE) != 0u32) || (st[H_AUTOFIRE] > 0.5)
+            if mode == MODE_PLAYING && want_fire && st[H_OVERHEAT_LOCK] <= 0.0 && st[H_FIRE_CD] <= 0.0 {
+                fire_player_weapon(mut st, mut sfx_out)
+            }
+
+            let nova_now = (input_mask & IN_NOVA) != 0u32
+            let nova_prev = st[H_PREV_NOVA_IN] > 0.5
+            if mode == MODE_PLAYING && nova_now && !nova_prev {
+                trigger_nova(mut st, mut sfx_out)
+            }
+            st[H_PREV_NOVA_IN] = if nova_now { 1.0 } else { 0.0 }
+        }
+
+        // Bonus "Drumstick Rain" spawner
+        if mode == MODE_PLAYING && st[H_BONUS_T] > 0.0 {
+            st[H_BONUS_T] = std.f32.max(0.0, st[H_BONUS_T] - dt)
+            st[H_BONUS_SPAWN_T] -= dt
+            if st[H_BONUS_SPAWN_T] <= 0.0 {
+                st[H_BONUS_SPAWN_T] = 0.22
+                let rx = next_range(mut st, -10.5, 10.5)
+                let r = next_rand01(mut st)
+                if r < 0.72 {
+                    spawn_pickup(mut st, 0.0, 0.0, rx, 0.4, -20.5)
+                } else if r < 0.84 {
+                    let sub = next_range(mut st, 0.0, 3.99).floor()
+                    spawn_pickup(mut st, 1.0, sub, rx, 0.4, -20.5)
+                } else if r < 0.89 {
+                    spawn_pickup(mut st, 4.0, 0.0, rx, 0.4, -20.5)
+                } else {
+                    spawn_enemy(mut st, 3.0, rx, 0.4, -8.0, next_range(mut st, -1.2, 1.2), 7.5, 3.5, next_range(mut st, 0.0, 6.28), 99.0)
+                }
+            }
+        }
+
+        // Update player bolts
+        for i in 0u64..BOLT_COUNT {
+            let b = BOLT_BASE + i * BOLT_STRIDE
+            if st[b] > 0.5 {
+                st[b + 2u64] += st[b + 5u64] * dt
+                st[b + 3u64] += st[b + 6u64] * dt
+                st[b + 4u64] += st[b + 7u64] * dt
+                st[b + 9u64] -= dt
+                if st[b + 9u64] <= 0.0 || st[b + 4u64] < -32.0 {
+                    st[b] = 0.0
+                }
+            }
+        }
+
+        // Update enemies
+        let wave_t = st[H_WAVE_T]
+        let t_now = st[H_TIME]
+        let alive_enemies: u32 = 0u32
+        let swarm_dx = std.f32.sin(t_now * 1.15) * 2.1
+
+        for i in 0u64..ENEMY_COUNT {
+            let en = ENEMY_BASE + i * ENEMY_STRIDE
+            if st[en] < 0.5 { continue }
+
+            if st[en + 9u64] <= 0.0 {
+                handle_enemy_death(mut st, en, mut sfx_out)
+                continue
+            }
+
+            alive_enemies += 1u32
+            let kind = st[en + 1u64]
+            if st[en + 12u64] > 0.0 {
+                st[en + 12u64] = std.f32.max(0.0, st[en + 12u64] - dt)
+            }
+
+            if kind > 2.5 && kind < 3.5 {
+                st[en + 2u64] += st[en + 7u64] * dt
+                st[en + 4u64] += st[en + 8u64] * dt
+                st[en + 11u64] += dt * 1.8
+                if st[en + 4u64] > 14.0 {
+                    st[en] = 0.0
+                    alive_enemies -= 1u32
+                    continue
+                }
+            } else if kind > 3.5 {
+                // Check 2-Phase Rage transition at < 50% HP
+                if st[H_BOSS_RAGE] < 0.5 && st[en + 9u64] <= st[en + 10u64] * 0.5 {
+                    st[H_BOSS_RAGE] = 1.0
+                    st[H_SHAKE] = 0.72
+                    st[en + 7u64] = st[en + 7u64] * 1.5
+                    push_sfx(mut sfx_out, SFX_BOSS_RAGE)
+                    spawn_popup(mut st, st[en + 2u64], st[en + 3u64] + 2.0, st[en + 4u64], POP_RAGE, 2.0, 1.4)
+                    spawn_burst(mut st, st[en + 2u64], st[en + 3u64], st[en + 4u64], 24u64, 0.0, 1.0, 0.35, 0.15, 13.0, 0.38)
+                    set_light(mut st, st[en + 2u64], 2.0, st[en + 4u64], 1.0, 0.25, 0.15, 2.8)
+                }
+
+                let enraged = st[H_BOSS_RAGE] > 0.5
+                let enter_z = std.f32.lerp(st[en + 4u64], st[en + 6u64], std.f32.min(1.0, dt * 3.0))
+                st[en + 4u64] = enter_z + std.f32.sin(t_now * 1.2) * 0.02
+                st[en + 2u64] += st[en + 7u64] * dt
+                if st[en + 2u64] > 8.2 {
+                    st[en + 2u64] = 8.2
+                    st[en + 7u64] = -std.f32.abs(st[en + 7u64])
+                } else if st[en + 2u64] < -8.2 {
+                    st[en + 2u64] = -8.2
+                    st[en + 7u64] = std.f32.abs(st[en + 7u64])
+                }
+                st[en + 3u64] = 1.4 + std.f32.sin(t_now * (if enraged { 4.2 } else { 2.3 })) * 0.38
+                st[en + 11u64] += dt * (if enraged { 12.5 } else { 6.5 })
+
+                if mode == MODE_PLAYING {
+                    st[en + 15u64] -= dt
+                    if st[en + 15u64] <= 0.0 {
+                        let phase_idx = st[H_BOSS_PHASE].to_u32()
+                        st[H_BOSS_PHASE] = ((phase_idx + 1u32) % 3u32).to_f32()
+                        let bx = st[en + 2u64]
+                        let by = st[en + 3u64]
+                        let bz = st[en + 4u64] + 1.1
+                        if phase_idx == 0u32 {
+                            for k in 0u64..5u64 {
+                                let ang = (k.to_f32() - 2.0) * 0.24
+                                spawn_eshot(mut st, 1.0, bx, by, bz, std.f32.sin(ang) * 11.5, 0.0, std.f32.cos(ang) * 11.5, 0.0)
+                            }
+                            st[en + 15u64] = if enraged { 0.85 } else { 1.15 }
+                        } else if phase_idx == 1u32 {
+                            let dx = st[H_PX] - bx
+                            let dz = st[H_PZ] - bz
+                            let dist = std.f32.max(0.5, std.f32.sqrt(dx * dx + dz * dz))
+                            let nx = dx / dist
+                            let nz = dz / dist
+                            spawn_eshot(mut st, 1.0, bx - 1.1, by, bz, nx * 13.5, 0.0, nz * 13.5, 0.0)
+                            spawn_eshot(mut st, 1.0, bx, by, bz, nx * 14.5, 0.0, nz * 14.5, 0.0)
+                            spawn_eshot(mut st, 1.0, bx + 1.1, by, bz, nx * 13.5, 0.0, nz * 13.5, 0.0)
+                            st[en + 15u64] = if enraged { 0.72 } else { 0.95 }
+                        } else if enraged {
+                            // Phase 2 Rage Attack: Splitting Giant Mega-Eggs!
+                            spawn_eshot(mut st, 2.0, bx - 1.0, by, bz, -1.8, 0.0, 9.2, 0.72)
+                            spawn_eshot(mut st, 2.0, bx + 1.0, by, bz, 1.8, 0.0, 9.2, 0.72)
+                            spawn_popup(mut st, bx, by + 1.7, bz, POP_MEGA_EGG, 2.0, 0.95)
+                            st[en + 15u64] = 1.15
+                        } else {
+                            for k in 0u64..8u64 {
+                                let ang = (k.to_f32() - 3.5) * 0.20
+                                spawn_eshot(mut st, 0.0, bx + std.f32.sin(ang) * 1.3, by, bz, std.f32.sin(ang) * 9.0, 0.0, std.f32.cos(ang) * 10.5, 0.0)
+                            }
+                            st[en + 15u64] = 1.35
+                        }
+                    }
+                }
+            } else {
+                let ph = st[en + 11u64]
+                let tx = st[en + 5u64] + swarm_dx + std.f32.sin(t_now * 2.0 + ph) * 0.35
+                let tz = st[en + 6u64] + std.f32.cos(t_now * 1.6 + ph) * 0.30
+                let ty = 0.85 + std.f32.sin(t_now * 3.1 + ph) * 0.32
+
+                if st[en + 13u64] < 0.5 {
+                    let sp = std.f32.min(1.0, dt * std.f32.min(6.0, 2.5 + wave_t * 2.0))
+                    st[en + 2u64] = std.f32.lerp(st[en + 2u64], tx, sp)
+                    st[en + 3u64] = std.f32.lerp(st[en + 3u64], ty, sp)
+                    st[en + 4u64] = std.f32.lerp(st[en + 4u64], tz, sp)
+                } else {
+                    st[en + 14u64] += dt
+                    let dive_t = st[en + 14u64]
+                    st[en + 2u64] += std.f32.sin(dive_t * 4.5) * 5.2 * dt
+                    st[en + 4u64] += 9.5 * dt
+                    st[en + 3u64] = 0.5 + std.f32.abs(std.f32.sin(dive_t * 3.0)) * 0.7
+                    if st[en + 4u64] > 11.5 {
+                        st[en + 4u64] = -24.0
+                        st[en + 13u64] = 0.0
+                        st[en + 14u64] = 0.0
+                    }
+                }
+
+                if mode == MODE_PLAYING && wave_t > 1.2 {
+                    st[en + 15u64] -= dt
+                    if st[en + 15u64] <= 0.0 {
+                        let ex = st[en + 2u64]
+                        let ey = st[en + 3u64]
+                        let ez = st[en + 4u64]
+                        if kind > 1.5 {
+                            let dx = st[H_PX] - ex
+                            let dz = st[H_PZ] - ez
+                            let d = std.f32.max(0.5, std.f32.sqrt(dx * dx + dz * dz))
+                            spawn_eshot(mut st, 1.0, ex, ey, ez + 0.5, (dx / d) * 10.5, 0.0, (dz / d) * 10.5, 0.0)
+                            st[en + 15u64] = next_range(mut st, 2.2, 4.8)
+                        } else {
+                            spawn_eshot(mut st, 0.0, ex, ey - 0.2, ez + 0.3, next_range(mut st, -0.6, 0.6), 0.0, next_range(mut st, 7.8, 10.4), 0.0)
+                            st[en + 15u64] = next_range(mut st, 2.8, 6.4)
+                        }
+                        if st[en + 13u64] < 0.5 && next_rand01(mut st) < 0.14 {
+                            st[en + 13u64] = 1.0
+                            st[en + 14u64] = 0.0
+                        }
+                    }
+                }
+            }
+
+            let er: f32 = if kind > 3.5 { 2.05 } else if kind > 2.5 { 1.15 } else { 0.92 }
+            let ex = st[en + 2u64]
+            let ez = st[en + 4u64]
+            for bi in 0u64..BOLT_COUNT {
+                let b = BOLT_BASE + bi * BOLT_STRIDE
+                if st[b] < 0.5 { continue }
+                let dx = st[b + 2u64] - ex
+                let dz = st[b + 4u64] - ez
+                if dx * dx + dz * dz <= er * er {
+                    st[b] = 0.0
+                    st[en + 9u64] -= st[b + 8u64]
+                    st[en + 12u64] = 0.09
+                    spawn_burst(mut st, st[b + 2u64], st[en + 3u64], st[b + 4u64], 4u64, 0.0, 1.0, 0.9, 0.4, 7.0, 0.18)
+                    if kind > 3.5 {
+                        st[H_BOSS_HP] = std.f32.max(0.0, st[en + 9u64])
+                        push_sfx(mut sfx_out, SFX_BOSS_HIT)
+                    } else {
+                        push_sfx(mut sfx_out, SFX_HIT)
+                    }
+                    if st[en + 9u64] <= 0.0 {
+                        handle_enemy_death(mut st, en, mut sfx_out)
+                        alive_enemies -= 1u32
+                        break
+                    }
+                }
+            }
+
+            if st[en] > 0.5 && mode == MODE_PLAYING {
+                let pdx = st[H_PX] - st[en + 2u64]
+                let pdz = st[H_PZ] - st[en + 4u64]
+                let hit_r = er + 0.72
+                if pdx * pdx + pdz * pdz <= hit_r * hit_r {
+                    damage_player(mut st, mut sfx_out)
+                    if kind < 3.5 {
+                        st[en + 9u64] -= 4.0
+                        if st[en + 9u64] <= 0.0 {
+                            handle_enemy_death(mut st, en, mut sfx_out)
+                            alive_enemies -= 1u32
+                        }
+                    }
+                }
+            }
+        }
+
+        // Update enemy shots / eggs + Mega-Egg splitting + Egg Graze!
+        for i in 0u64..ESHOT_COUNT {
+            let e = ESHOT_BASE + i * ESHOT_STRIDE
+            if st[e] < 0.5 { continue }
+            st[e + 2u64] += st[e + 5u64] * dt
+            st[e + 3u64] += st[e + 6u64] * dt
+            st[e + 4u64] += st[e + 7u64] * dt
+            st[e + 8u64] += dt * 4.2
+            st[e + 9u64] -= dt
+
+            // Mega-egg mid-flight split
+            let kind = st[e + 1u64]
+            if kind > 1.5 && st[e + 11u64] > 0.0 {
+                st[e + 11u64] -= dt
+                if st[e + 11u64] <= 0.0 {
+                    let mx = st[e + 2u64]
+                    let my = st[e + 3u64]
+                    let mz = st[e + 4u64]
+                    st[e] = 0.0
+                    push_sfx(mut sfx_out, SFX_EGG_BREAK)
+                    spawn_burst(mut st, mx, my, mz, 8u64, 0.0, 1.0, 0.35, 0.2, 7.5, 0.24)
+                    spawn_eshot(mut st, 0.0, mx, my, mz, -3.2, 0.0, 11.0, 0.0)
+                    spawn_eshot(mut st, 0.0, mx, my, mz, 0.0, 0.0, 12.0, 0.0)
+                    spawn_eshot(mut st, 0.0, mx, my, mz, 3.2, 0.0, 11.0, 0.0)
+                    continue
+                }
+            }
+
+            if st[e + 4u64] > 11.2 || st[e + 9u64] <= 0.0 {
+                if st[e + 4u64] > 11.2 && kind < 0.5 {
+                    spawn_burst(mut st, st[e + 2u64], 0.0, 11.0, 4u64, 0.0, 1.0, 0.35, 0.3, 5.0, 0.16)
+                    push_sfx(mut sfx_out, SFX_EGG_BREAK)
+                }
+                st[e] = 0.0
+                continue
+            }
+
+            if mode == MODE_PLAYING {
+                let dx = st[e + 2u64] - st[H_PX]
+                let dz = st[e + 4u64] - st[H_PZ]
+                let d2 = dx * dx + dz * dz
+                let hit_r: f32 = if kind > 1.5 { 1.15 } else { 0.82 }
+                if d2 <= hit_r * hit_r {
+                    st[e] = 0.0
+                    damage_player(mut st, mut sfx_out)
+                } else if st[e + 10u64] < 0.5 && d2 <= 2.15 * 2.15 {
+                    // Near-Miss Egg Graze bonus!
+                    st[e + 10u64] = 1.0
+                    add_score(mut st, 50.0)
+                    st[H_HEAT] = std.f32.max(0.0, st[H_HEAT] - 0.12)
+                    push_sfx(mut sfx_out, SFX_GRAZE)
+                    spawn_burst(mut st, st[H_PX], 0.3, st[H_PZ], 6u64, 0.0, 0.25, 0.95, 1.0, 6.5, 0.18)
+                    spawn_popup(mut st, st[H_PX], 1.15, st[H_PZ] - 0.4, POP_CLOSE_CALL, 1.0, 0.85)
+                }
+            }
+        }
+
+        // Update pickups + Perk Magnet pull!
+        let magnet_on = st[H_MAGNET_T] > 0.0
+        for i in 0u64..PICK_COUNT {
+            let pk = PICK_BASE + i * PICK_STRIDE
+            if st[pk] < 0.5 { continue }
+            st[pk + 5u64] += st[pk + 6u64] * dt
+            st[pk + 7u64] += dt * 2.8
+            st[pk + 9u64] += dt * 4.5
+            st[pk + 8u64] -= dt
+            if st[pk + 5u64] > 12.5 || st[pk + 8u64] <= 0.0 {
+                st[pk] = 0.0
+                continue
+            }
+            if mode == MODE_PLAYING {
+                let dx = st[H_PX] - st[pk + 3u64]
+                let dz = st[H_PZ] - st[pk + 5u64]
+                let d2 = dx * dx + dz * dz
+                if magnet_on {
+                    let dist = std.f32.max(0.25, std.f32.sqrt(d2))
+                    let pull = 21.0 * dt
+                    st[pk + 3u64] += (dx / dist) * pull
+                    st[pk + 5u64] += (dz / dist) * pull
+                } else if d2 <= 3.6 * 3.6 {
+                    st[pk + 3u64] += dx * dt * 4.5
+                    st[pk + 5u64] += dz * dt * 4.5
+                }
+
+                let cdx = st[pk + 3u64] - st[H_PX]
+                let cdz = st[pk + 5u64] - st[H_PZ]
+                if cdx * cdx + cdz * cdz <= 1.25 * 1.25 {
+                    let kind = st[pk + 1u64]
+                    let sub = st[pk + 2u64]
+                    st[pk] = 0.0
+                    if kind < 0.5 {
+                        add_score(mut st, 150.0)
+                        st[H_HEAT] = std.f32.max(0.0, st[H_HEAT] - 0.25)
+                        push_sfx(mut sfx_out, SFX_DRUMSTICK)
+                        spawn_burst(mut st, st[H_PX], 0.4, st[H_PZ], 8u64, 0.0, 1.0, 0.72, 0.22, 6.0, 0.2)
+                        spawn_popup(mut st, st[H_PX], 1.1, st[H_PZ], POP_DRUMSTICK, 3.0, 0.75)
+                    } else if kind < 1.5 {
+                        if st[H_WEAPON] == sub {
+                            st[H_WLEVEL] = std.f32.min(5.0, st[H_WLEVEL] + 1.0)
+                        } else {
+                            st[H_WEAPON] = sub
+                        }
+                        add_score(mut st, 250.0)
+                        push_sfx(mut sfx_out, SFX_POWERUP)
+                        spawn_burst(mut st, st[H_PX], 0.4, st[H_PZ], 12u64, 0.0, 0.3, 0.95, 1.0, 8.0, 0.24)
+                        spawn_popup(mut st, st[H_PX], 1.2, st[H_PZ], POP_POWERUP, 1.0, 0.95)
+                    } else if kind < 2.5 {
+                        st[H_NOVAS] = std.f32.min(9.0, st[H_NOVAS] + 1.0)
+                        add_score(mut st, 300.0)
+                        push_sfx(mut sfx_out, SFX_POWERUP)
+                        spawn_burst(mut st, st[H_PX], 0.4, st[H_PZ], 12u64, 0.0, 0.4, 0.7, 1.0, 8.0, 0.24)
+                        spawn_popup(mut st, st[H_PX], 1.2, st[H_PZ], POP_NOVA, 1.0, 0.95)
+                    } else if kind < 3.5 {
+                        st[H_SHIELD_T] = 6.0
+                        st[H_HEAT] = 0.0
+                        st[H_OVERHEAT_LOCK] = 0.0
+                        add_score(mut st, 200.0)
+                        push_sfx(mut sfx_out, SFX_POWERUP)
+                        spawn_popup(mut st, st[H_PX], 1.2, st[H_PZ], POP_SHIELD, 1.0, 0.95)
+                    } else {
+                        st[H_MAGNET_T] = 10.0
+                        add_score(mut st, 200.0)
+                        push_sfx(mut sfx_out, SFX_POWERUP)
+                        spawn_burst(mut st, st[H_PX], 0.4, st[H_PZ], 14u64, 0.0, 0.25, 0.95, 1.0, 8.5, 0.24)
+                        spawn_popup(mut st, st[H_PX], 1.3, st[H_PZ], POP_MAGNET, 4.0, 1.15)
+                    }
+                }
+            }
+        }
+
+        // Update particles & feathers
+        for i in 0u64..PART_COUNT {
+            let p = PART_BASE + i * PART_STRIDE
+            if st[p] < 0.5 { continue }
+            st[p + 2u64] += st[p + 5u64] * dt
+            st[p + 3u64] += st[p + 6u64] * dt
+            st[p + 4u64] += st[p + 7u64] * dt
+            if st[p + 1u64] > 0.5 {
+                st[p + 6u64] -= 4.2 * dt
+                st[p + 5u64] *= (1.0 - dt * 1.8)
+                st[p + 7u64] *= (1.0 - dt * 1.8)
+                st[p + 8u64] += dt * 7.5
+                st[p + 9u64] += dt * 5.2
+            } else {
+                st[p + 6u64] -= 2.5 * dt
+                st[p + 8u64] += dt * 9.0
+            }
+            st[p + 10u64] -= dt
+            if st[p + 10u64] <= 0.0 {
+                st[p] = 0.0
+            }
+        }
+
+        // Wave progression (normal waves OR Bonus Drumstick Rain timer expiry)
+        let bonus_wave = ((st[H_WAVE].to_u32() - 1u32) % 6u32) == 5u32
+        let wave_done = if bonus_wave {
+            st[H_BONUS_T] <= 0.0 && alive_enemies == 0u32
+        } else {
+            alive_enemies == 0u32 && st[H_WAVE_T] > 0.8
+        }
+
+        if mode == MODE_PLAYING && wave_done {
+            if st[H_LEVEL_DAMAGED] > 0.5 && st[H_LIVES] < MAX_HEALTH {
+                st[H_LIVES] = std.f32.min(MAX_HEALTH, st[H_LIVES] + 1.0)
+                spawn_popup(mut st, st[H_PX], 1.35, st[H_PZ], POP_HEAL, 4.0, 1.25)
+            }
+            st[H_WAVE] += 1.0
+            st[H_MODE] = MODE_BANNER
+            st[H_BANNER_T] = 2.0
+            st[H_HEAT] = 0.0
+            st[H_OVERHEAT_LOCK] = 0.0
+            push_sfx(mut sfx_out, SFX_WAVE_CLEAR)
+            spawn_wave(mut st)
+        } else if mode == MODE_TITLE && alive_enemies == 0u32 {
+            spawn_wave(mut st)
+        }
+    }
+
+    // ── Emit Render Instances ──
+    let inst_idx: u64 = 0u64
+
+    // 1. Stars
+    for i in 0u64..STAR_COUNT {
+        let s = STAR_BASE + i * STAR_STRIDE
+        let sz = st[s + 4u64]
+        let hue = st[s + 5u64]
+        let r = 0.65 + 0.35 * hue
+        let g = 0.78 + 0.22 * (1.0 - hue)
+        let b = 1.0
+        let stretch = if mode == MODE_BANNER { 2.8 } else { 1.0 }
+        let m = mat4_trs(st[s], st[s + 1u64], st[s + 2u64], 0.0, 0.0, 0.0, sz, sz, sz * stretch)
+        write_instance(mut inst_out, inst_idx, m, r, g, b, 1.0, MESH_STAR.to_u32(), 0.0, 1.8)
+        inst_idx += 1u64
+    }
+
+    // 2. Player Starfighter
+    let blink_hide = (st[H_INVULN] > 0.0) && (((st[H_TIME] * 16.0).to_u32() % 2u32) == 0u32)
+    if mode != MODE_GAMEOVER && !blink_hide {
+        let px = st[H_PX]
+        let py = st[H_PY] + std.f32.sin(st[H_TIME] * 3.8) * 0.06
+        let pz = st[H_PZ]
+        let rx = st[H_PPITCH]
+        let rz = st[H_PROLL]
+        let ship_m = mat4_trs(px, py, pz, rx, 0.0, rz, 1.0, 1.0, 1.0)
+        write_instance(mut inst_out, inst_idx, ship_m, 1.0, 1.0, 1.0, 1.0, MESH_SHIP_HULL.to_u32(), 0.0, 0.15)
+        inst_idx += 1u64
+        write_instance(mut inst_out, inst_idx, ship_m, 1.0, 1.0, 1.0, 1.0, MESH_SHIP_CANOPY.to_u32(), 0.0, 0.6)
+        inst_idx += 1u64
+
+        let pulse = 0.85 + 0.35 * std.f32.sin(st[H_TIME] * 38.0)
+        let l_th = Mat4.mul(ship_m, mat4_trs(-0.26, 0.02, 0.94, 0.0, 0.0, 0.0, 0.95, 0.95, 1.15 * pulse))
+        let r_th = Mat4.mul(ship_m, mat4_trs(0.26, 0.02, 0.94, 0.0, 0.0, 0.0, 0.95, 0.95, 1.15 * pulse))
+        write_instance(mut inst_out, inst_idx, l_th, 0.3, 0.9, 1.0, 1.0, MESH_THRUSTER.to_u32(), 0.0, 1.8)
+        inst_idx += 1u64
+        write_instance(mut inst_out, inst_idx, r_th, 0.3, 0.9, 1.0, 1.0, MESH_THRUSTER.to_u32(), 0.0, 1.8)
+        inst_idx += 1u64
+
+        if st[H_MUZZLE] > 0.0 {
+            let mf = mat4_trs(px, py + 0.05, pz - 1.4, 0.0, 0.0, 0.0, 0.42, 0.42, 0.55)
+            write_instance(mut inst_out, inst_idx, mf, 0.4, 0.95, 1.0, 0.9, MESH_PARTICLE.to_u32(), 0.5, 2.0)
+            inst_idx += 1u64
+        }
+
+        if st[H_SHIELD_T] > 0.0 {
+            let sm = mat4_trs(px, py, pz, 0.0, st[H_TIME] * 1.8, 0.0, 1.15, 1.15, 1.15)
+            write_instance(mut inst_out, inst_idx, sm, 0.25, 0.88, 1.0, 0.42, MESH_SHIELD.to_u32(), 0.0, 1.2)
+            inst_idx += 1u64
+        }
+
+        if st[H_MAGNET_T] > 0.0 {
+            let mag_ring = mat4_trs(px, py - 0.1, pz, 0.0, -st[H_TIME] * 3.5, 0.0, 1.65, 1.0, 1.65)
+            write_instance(mut inst_out, inst_idx, mag_ring, 0.25, 1.0, 0.85, 0.72, MESH_RING.to_u32(), 0.0, 1.5)
+            inst_idx += 1u64
+        }
+    }
+
+    // 3. Chickens, Asteroids, Boss
+    for i in 0u64..ENEMY_COUNT {
+        let en = ENEMY_BASE + i * ENEMY_STRIDE
+        if st[en] < 0.5 { continue }
+        let kind = st[en + 1u64]
+        let ex = st[en + 2u64]
+        let ey = st[en + 3u64]
+        let ez = st[en + 4u64]
+        let ph = st[en + 11u64]
+        let fl = if st[en + 12u64] > 0.0 { 1.0 } else { 0.0 }
+
+        if kind > 2.5 && kind < 3.5 {
+            let m = mat4_trs(ex, ey, ez, ph * 0.7, ph, ph * 0.4, 1.08, 1.08, 1.08)
+            write_instance(mut inst_out, inst_idx, m, 0.56, 0.60, 0.72, 1.0, MESH_ASTEROID.to_u32(), fl, 0.0)
+            inst_idx += 1u64
+        } else if kind > 3.5 {
+            let enraged = st[H_BOSS_RAGE] > 0.5
+            let tilt_z = -st[en + 7u64] * 0.03
+            let boss_m = mat4_trs(ex, ey, ez, 0.08, 0.0, tilt_z, 1.35, 1.35, 1.35)
+            let br: f32 = 1.0
+            let bg: f32 = if enraged { 0.45 } else { 1.0 }
+            let bb: f32 = if enraged { 0.35 } else { 1.0 }
+            let bem: f32 = if enraged { 0.55 } else { 0.15 }
+            write_instance(mut inst_out, inst_idx, boss_m, br, bg, bb, 1.0, MESH_BOSS_BODY.to_u32(), fl, bem)
+            inst_idx += 1u64
+
+            let flap = std.f32.sin(ph) * 0.52
+            let rw = Mat4.mul(boss_m, mat4_trs(1.15, 0.25, 0.0, 0.0, 0.0, flap, 2.2, 2.0, 2.2))
+            let lw = Mat4.mul(boss_m, mat4_trs(-1.15, 0.25, 0.0, 0.0, 0.0, -flap, -2.2, 2.0, 2.2))
+            write_instance(mut inst_out, inst_idx, rw, if enraged { 1.0 } else { 0.95 }, if enraged { 0.18 } else { 0.35 }, if enraged { 0.15 } else { 0.28 }, 1.0, MESH_CHICKEN_WING.to_u32(), fl, bem * 0.5)
+            inst_idx += 1u64
+            write_instance(mut inst_out, inst_idx, lw, if enraged { 1.0 } else { 0.95 }, if enraged { 0.18 } else { 0.35 }, if enraged { 0.15 } else { 0.28 }, 1.0, MESH_CHICKEN_WING.to_u32(), fl, bem * 0.5)
+            inst_idx += 1u64
+
+            // Boss shield ring only in Phase 1 (blasts off when enraged!)
+            if !enraged {
+                let ring_m = mat4_trs(ex, ey, ez, 0.35, st[H_TIME] * 2.2, 0.15, 2.75, 2.75, 2.75)
+                write_instance(mut inst_out, inst_idx, ring_m, 1.0, 0.35, 0.15, 0.85, MESH_RING.to_u32(), fl, 1.3)
+                inst_idx += 1u64
+            }
+        } else {
+            let yaw = std.f32.sin(st[H_TIME] * 2.2 + ph) * 0.18
+            let pitch: f32 = if st[en + 13u64] > 0.5 { 0.45 } else { 0.08 }
+            let base_m = mat4_trs(ex, ey, ez, pitch, yaw, 0.0, 0.92, 0.92, 0.92)
+            let br: f32 = if kind > 1.5 { 0.48 } else if kind > 0.5 { 0.72 } else { 1.0 }
+            let bg: f32 = if kind > 1.5 { 1.0 } else if kind > 0.5 { 0.85 } else { 1.0 }
+            let bb: f32 = if kind > 1.5 { 0.68 } else if kind > 0.5 { 1.0 } else { 1.0 }
+
+            write_instance(mut inst_out, inst_idx, base_m, br, bg, bb, 1.0, MESH_CHICKEN_BODY.to_u32(), fl, 0.05)
+            inst_idx += 1u64
+            write_instance(mut inst_out, inst_idx, base_m, br, bg, bb, 1.0, MESH_CHICKEN_HEAD.to_u32(), fl, 0.05)
+            inst_idx += 1u64
+
+            if kind > 0.5 {
+                let hr: f32 = if kind > 1.5 { 0.65 } else { 0.85 }
+                let hg: f32 = if kind > 1.5 { 0.25 } else { 0.92 }
+                let hb: f32 = if kind > 1.5 { 1.0 } else { 1.0 }
+                write_instance(mut inst_out, inst_idx, base_m, hr, hg, hb, 1.0, MESH_CHICKEN_HELMET.to_u32(), fl, 0.2)
+                inst_idx += 1u64
+            }
+
+            let flap = std.f32.sin(st[H_TIME] * 11.5 + ph * 1.7) * 0.65
+            let rw = Mat4.mul(base_m, mat4_trs(0.52, 0.14, 0.05, 0.0, 0.0, flap, 1.0, 1.0, 1.0))
+            let lw = Mat4.mul(base_m, mat4_trs(-0.52, 0.14, 0.05, 0.0, 0.0, -flap, -1.0, 1.0, 1.0))
+            write_instance(mut inst_out, inst_idx, rw, br, bg, bb, 1.0, MESH_CHICKEN_WING.to_u32(), fl, 0.05)
+            inst_idx += 1u64
+            write_instance(mut inst_out, inst_idx, lw, br, bg, bb, 1.0, MESH_CHICKEN_WING.to_u32(), fl, 0.05)
+            inst_idx += 1u64
+        }
+    }
+
+    // 4. Player Bolts
+    for i in 0u64..BOLT_COUNT {
+        let b = BOLT_BASE + i * BOLT_STRIDE
+        if st[b] < 0.5 { continue }
+        let kind = st[b + 1u64]
+        let (cr, cg, cb): (f32, f32, f32) = if kind < 0.5 {
+            (0.20, 0.92, 1.0)
+        } else if kind < 1.5 {
+            (0.76, 0.38, 1.0)
+        } else if kind < 2.5 {
+            (1.0, 0.88, 0.20)
+        } else {
+            (0.22, 1.0, 0.52)
+        }
+        let sc_z: f32 = if kind > 2.5 { 1.9 } else { 1.1 }
+        let yaw = std.f32.atan2(-st[b + 5u64], -st[b + 7u64])
+        let m = mat4_trs(st[b + 2u64], st[b + 3u64], st[b + 4u64], 0.0, yaw, 0.0, 1.1, 1.1, sc_z)
+        write_instance(mut inst_out, inst_idx, m, cr, cg, cb, 1.0, MESH_BOLT.to_u32(), 0.0, 1.8)
+        inst_idx += 1u64
+    }
+
+    // 5. Enemy Shots / Eggs / Mega-Eggs
+    for i in 0u64..ESHOT_COUNT {
+        let e = ESHOT_BASE + i * ESHOT_STRIDE
+        if st[e] < 0.5 { continue }
+        let sp = st[e + 8u64]
+        let kind = st[e + 1u64]
+        if kind < 0.5 {
+            let m = mat4_trs(st[e + 2u64], st[e + 3u64], st[e + 4u64], sp * 0.4, sp, 0.0, 1.05, 1.05, 1.05)
+            write_instance(mut inst_out, inst_idx, m, 1.0, 0.24, 0.26, 1.0, MESH_EGG.to_u32(), 0.0, 0.72)
+            inst_idx += 1u64
+        } else if kind < 1.5 {
+            let m = mat4_trs(st[e + 2u64], st[e + 3u64], st[e + 4u64], sp, sp * 1.4, 0.0, 0.65, 0.65, 0.65)
+            write_instance(mut inst_out, inst_idx, m, 0.95, 0.15, 1.0, 1.0, MESH_PARTICLE.to_u32(), 0.0, 1.9)
+            inst_idx += 1u64
+        } else {
+            // Giant splitting Mega-Egg!
+            let pulse = 2.15 + 0.25 * std.f32.sin(sp * 4.0)
+            let m = mat4_trs(st[e + 2u64], st[e + 3u64], st[e + 4u64], sp * 0.3, sp, 0.0, pulse, pulse, pulse)
+            write_instance(mut inst_out, inst_idx, m, 1.0, 0.35, 0.12, 1.0, MESH_EGG.to_u32(), 0.0, 1.15)
+            inst_idx += 1u64
+        }
+    }
+
+    // 6. Pickups (all wrapped in bright spinning perk rings!)
+    for i in 0u64..PICK_COUNT {
+        let pk = PICK_BASE + i * PICK_STRIDE
+        if st[pk] < 0.5 { continue }
+        let kind = st[pk + 1u64]
+        let sub = st[pk + 2u64]
+        let px = st[pk + 3u64]
+        let py = st[pk + 4u64] + std.f32.sin(st[pk + 9u64]) * 0.22
+        let pz = st[pk + 5u64]
+        let rot = st[pk + 7u64]
+        if kind < 0.5 {
+            let m = mat4_trs(px, py, pz, 0.35, rot, 0.2, 1.15, 1.15, 1.15)
+            write_instance(mut inst_out, inst_idx, m, 1.0, 0.72, 0.28, 1.0, MESH_DRUMSTICK.to_u32(), 0.0, 0.30)
+            inst_idx += 1u64
+            let halo = mat4_trs(px, py - 0.15, pz, 0.25, -rot * 1.4, 0.0, 0.72, 0.72, 0.72)
+            write_instance(mut inst_out, inst_idx, halo, 0.25, 1.0, 0.55, 0.85, MESH_RING.to_u32(), 0.0, 1.4)
+            inst_idx += 1u64
+        } else if kind < 1.5 {
+            let (cr, cg, cb): (f32, f32, f32) = if sub < 0.5 {
+                (0.15, 0.92, 1.0)
+            } else if sub < 1.5 {
+                (0.76, 0.38, 1.0)
+            } else if sub < 2.5 {
+                (1.0, 0.88, 0.15)
+            } else {
+                (0.20, 1.0, 0.48)
+            }
+            let m = mat4_trs(px, py, pz, rot * 0.5, rot, 0.0, 1.05, 1.05, 1.05)
+            write_instance(mut inst_out, inst_idx, m, cr, cg, cb, 1.0, MESH_POWER_BOX.to_u32(), 0.0, 0.85)
+            inst_idx += 1u64
+            let halo = mat4_trs(px, py, pz, 0.35, -rot * 1.5, 0.2, 0.82, 0.82, 0.82)
+            write_instance(mut inst_out, inst_idx, halo, cr, cg, cb, 0.85, MESH_RING.to_u32(), 0.0, 1.5)
+            inst_idx += 1u64
+        } else if kind < 2.5 {
+            let m = mat4_trs(px, py, pz, rot, rot * 0.7, 0.0, 0.9, 0.9, 0.9)
+            write_instance(mut inst_out, inst_idx, m, 0.35, 0.65, 1.0, 1.0, MESH_POWER_BOX.to_u32(), 0.0, 1.2)
+            inst_idx += 1u64
+            let halo = mat4_trs(px, py, pz, 0.35, -rot * 1.5, 0.0, 0.82, 0.82, 0.82)
+            write_instance(mut inst_out, inst_idx, halo, 0.35, 0.75, 1.0, 0.9, MESH_RING.to_u32(), 0.0, 1.6)
+            inst_idx += 1u64
+        } else if kind < 3.5 {
+            let m = mat4_trs(px, py, pz, 0.2, rot, 0.0, 0.55, 0.55, 0.55)
+            write_instance(mut inst_out, inst_idx, m, 0.20, 1.0, 0.88, 0.9, MESH_SHIELD.to_u32(), 0.0, 1.4)
+            inst_idx += 1u64
+        } else {
+            let m = mat4_trs(px, py, pz, 0.25, rot * 1.2, 0.0, 1.25, 1.25, 1.25)
+            write_instance(mut inst_out, inst_idx, m, 1.0, 1.0, 1.0, 1.0, MESH_MAGNET.to_u32(), 0.0, 0.8)
+            inst_idx += 1u64
+            let halo = mat4_trs(px, py, pz, 0.35, -rot * 1.6, 0.0, 0.85, 0.85, 0.85)
+            write_instance(mut inst_out, inst_idx, halo, 0.25, 1.0, 0.85, 0.9, MESH_RING.to_u32(), 0.0, 1.6)
+            inst_idx += 1u64
+        }
+    }
+
+    // 7. Nova shockwave ring
+    if st[H_NOVA_T] > 0.0 {
+        let prog = 1.0 - (st[H_NOVA_T] / 0.85)
+        let rad = 1.2 + prog * 28.0
+        let m = mat4_trs(st[H_NOVA_X], 0.4, st[H_NOVA_Z], 0.0, prog * 3.0, 0.0, rad, 1.0, rad)
+        write_instance(mut inst_out, inst_idx, m, 0.35, 0.92, 1.0, 1.0 - prog, MESH_RING.to_u32(), 0.0, 2.0)
+        inst_idx += 1u64
+    }
+
+    // 8. Particles & Feathers
+    for i in 0u64..PART_COUNT {
+        let p = PART_BASE + i * PART_STRIDE
+        if st[p] < 0.5 { continue }
+        let ratio = std.f32.clamp(st[p + 10u64] / st[p + 11u64], 0.0, 1.0)
+        let sz = st[p + 15u64] * (0.35 + 0.65 * ratio)
+        let mesh_id: u32 = if st[p + 1u64] > 0.5 { MESH_FEATHER.to_u32() } else { MESH_PARTICLE.to_u32() }
+        let em: f32 = if st[p + 1u64] > 0.5 { 0.2 } else { 1.7 }
+        let m = mat4_trs(st[p + 2u64], st[p + 3u64], st[p + 4u64], st[p + 8u64], st[p + 9u64], st[p + 8u64] * 0.5, sz, sz, sz)
+        write_instance(mut inst_out, inst_idx, m, st[p + 12u64], st[p + 13u64], st[p + 14u64], ratio, mesh_id, 0.0, em)
+        inst_idx += 1u64
+    }
+
+    // 9. Emit active popups into `pop_out`
+    let pop_cnt: u64 = 0u64
+    for i in 0u64..POP_MAX {
+        let p = POP_BASE + i * POP_STRIDE
+        if st[p] > 0.5 && (pop_cnt + 1u64) * POP_OUT_FLOATS <= pop_out.len() {
+            let base = pop_cnt * POP_OUT_FLOATS
+            pop_out[base] = st[p + 1u64]
+            pop_out[base + 1u64] = st[p + 2u64]
+            pop_out[base + 2u64] = st[p + 3u64]
+            pop_out[base + 3u64] = st[p + 4u64]
+            pop_out[base + 4u64] = std.f32.clamp(st[p + 5u64] / st[p + 6u64], 0.0, 1.0)
+            pop_out[base + 5u64] = st[p + 7u64]
+            pop_cnt += 1u64
+        }
+    }
+
+    // ── Write HUD & Light Snapshot ──
+    if hud_out.len() >= HUD_LEN {
+        hud_out[0u64] = st[H_MODE]
+        hud_out[1u64] = st[H_WAVE]
+        hud_out[2u64] = st[H_SCORE]
+        hud_out[3u64] = st[H_HIGH_SCORE]
+        hud_out[4u64] = st[H_LIVES]
+        hud_out[5u64] = st[H_NOVAS]
+        hud_out[6u64] = st[H_WEAPON]
+        hud_out[7u64] = st[H_WLEVEL]
+        hud_out[8u64] = st[H_HEAT]
+        hud_out[9u64] = if st[H_OVERHEAT_LOCK] > 0.0 { 1.0 } else { 0.0 }
+        hud_out[10u64] = st[H_COMBO]
+        hud_out[11u64] = st[H_BOSS_ACTIVE]
+        hud_out[12u64] = st[H_BOSS_HP]
+        hud_out[13u64] = st[H_BOSS_MAX]
+        hud_out[14u64] = st[H_BANNER_T]
+        hud_out[15u64] = st[H_KILLS]
+        hud_out[16u64] = st[H_SHIELD_T]
+        hud_out[17u64] = st[H_AUTOFIRE]
+        hud_out[18u64] = st[H_QUALITY]
+        hud_out[19u64] = st[H_SHAKE]
+        hud_out[20u64] = st[H_LX]
+        hud_out[21u64] = st[H_LY]
+        hud_out[22u64] = st[H_LZ]
+        hud_out[23u64] = st[H_LR]
+        hud_out[24u64] = st[H_LG]
+        hud_out[25u64] = st[H_LB]
+        hud_out[26u64] = st[H_LINT]
+        hud_out[27u64] = pop_cnt.to_f32()
+        hud_out[28u64] = st[H_MAGNET_T]
+        hud_out[29u64] = st[H_BOSS_RAGE]
+        hud_out[30u64] = st[H_BONUS_T]
+    }
+
+    inst_idx.to_u32()
+}
